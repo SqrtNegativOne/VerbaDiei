@@ -17,6 +17,7 @@ import type {
   SettingsPatchRequest,
   TopicsResponse,
   UndoResponse,
+  RedoResponse,
 } from "../types/api";
 
 export class ApiError extends Error {
@@ -77,6 +78,14 @@ export async function undoLastReview(): Promise<UndoResponse> {
     headers: { Accept: "application/json" },
   });
   return parseResponse<UndoResponse>(res);
+}
+
+export async function redoLastReview(): Promise<RedoResponse> {
+  const res = await fetch("/api/redo", {
+    method: "POST",
+    headers: { Accept: "application/json" },
+  });
+  return parseResponse<RedoResponse>(res);
 }
 
 export async function retakePlacement(): Promise<RetakePlacementResponse> {

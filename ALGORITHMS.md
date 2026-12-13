@@ -41,6 +41,7 @@ flowchart LR
 ### Core Design Invariant: Event-Sourced Determinism
 Both FSRS-6 memory states and Bayesian IRT posteriors are **pure functions of the append-only `review_log`** (plus persisted placement metadata). Neither subsystem relies on fragile incremental mutations that drift under Undo or settings changes:
 - Undoing a review deletes the latest event and replays history from the epoch's initial state.
+- **Redo:** each undo pushes the removed event (card: id, rating, duration, context, original timestamp; pseudoword: lure, answer, duration, timestamp) onto a persisted `redo_stack` setting. `redo_last()` pops it and re-appends it through the normal grading path with the original timestamp, so FSRS/IRT state is reproduced exactly. Any new grade, or a placement retake, clears the stack. `GET /api/next-card` exposes `can_undo` / `can_redo`; `POST /api/redo` applies a redo.
 - Changing `desired_retention` immediately recomputes all intervals and due dates on the fly without corrupting historical reviews.
 
 ---
@@ -129,7 +130,11 @@ Posterior updating is exact Bayes' rule in log-space with log-sum-exp stabilizat
 
 ### 3.2 Continuous Self-Estimate Onboarding & Mixture Safety Prior
 
-Before placement card #1, the user may position themselves continuously anywhere along $\mu_0 \in [-2.3, +0.5]$ (including between CEFR/Cambridge/Native landmarks, aided by live sample words from `GET /api/placement/prior-samples`), or skip entirely.
+Before placement card #1, the user may position themselves continuously anywhere along the scale (including between CEFR/Cambridge/Native landmarks), or skip entirely.
+
+**Non-linear landmark mapping.** Ghent $z$ is heavily skewed: CEFR A1–C2 vocabulary is compressed into $z \in [+2.5, +1.55]$, so a linear slider would make B1/C1 absurdly hard. The slider position $\text{pos} \in [0,1]$ is instead piecewise-linearly interpolated between empirically calibrated landmark frontiers $(\text{landmark}, \theta)$: A1–A2 $-2.5$, B1 $-2.36$, B2 $-2.16$, C1 $-1.9$, C2 $-1.55$, Native $-1.1$, Well-read $-0.5$, Word nerd $+0.25$. Each landmark carries a label for equivalent certificates (CEFR, Cambridge, IELTS, TOEFL, SAT/GRE).
+
+**Sample words.** `GET /api/placement/prior-samples` returns example words at 16 $\theta$ values (`get_prior_sample_bands`). Words are the lemmas nearest the band's median Zipf frequency among clean candidates: alphabetic lowercase adjectives/verbs, length $\ge 5$, Zipf $\ge 2.0$, and not ending in `-ly/-ness/-less/-ing/-ed/-ment/-ity/-ers` (this removes proper-noun outliers, zero-frequency oddities, and trivial derivatives).
 
 - **If skipped (`theta_guess = None`):**
   $$p_0(\theta) \propto \mathcal{N}(0.0,\; 1.5^2)$$

@@ -44,6 +44,7 @@ from verbadiei.api.schemas import (
     PlacementProgressOut,
     PriorSampleBandOut,
     PriorSamplesResponse,
+    RedoResponse,
     RetakePlacementResponse,
     SenseOut,
     SettingsOut,
@@ -203,6 +204,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             placement_progress=progress_out,
             study_progress=study_progress_out,
             can_keep_studying=res.can_keep_studying,
+            can_undo=container.study_engine.can_undo(),
+            can_redo=container.study_engine.can_redo(),
         )
 
     @application.post("/api/grade", response_model=GradeResponse)
@@ -258,6 +261,21 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         return UndoResponse(
             ok=True,
             undone=res.undone,
+            kind=res.kind,
+            card_id=res.card_id,
+            lure_id=res.lure_id,
+            placement_complete=res.placement_complete,
+        )
+
+    @application.post("/api/redo", response_model=RedoResponse)
+    def redo(container: AppContainer = Depends(_get_container)) -> RedoResponse:
+        try:
+            res = container.study_engine.redo_last()
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return RedoResponse(
+            ok=True,
+            redone=res.redone,
             kind=res.kind,
             card_id=res.card_id,
             lure_id=res.lure_id,

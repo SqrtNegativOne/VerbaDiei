@@ -22,6 +22,10 @@ export function UndoIcon(props: IconProps) {
   );
 }
 
+export function RedoIcon(props: IconProps) {
+  return <UndoIcon {...props} style={{ transform: "scaleX(-1)", ...props.style }} />;
+}
+
 export function BookImportIcon(props: IconProps) {
   return (
     <svg

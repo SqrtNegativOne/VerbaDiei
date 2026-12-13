@@ -610,3 +610,44 @@ def test_placement_prior_slider_samples_and_retake(tmp_path: Path) -> None:
         client.post("/api/placement/retake")
         retake_nc = client.get("/api/next-card").json()
         assert retake_nc["placement_progress"]["needs_prior_setup"] is True
+
+
+def test_undo_redo_flags_and_roundtrip(tmp_path: Path) -> None:
+    app = create_app(_make_test_config(tmp_path))
+    with TestClient(app) as client:
+        assert client.post("/api/placement/prior", json={"theta_guess": None}).status_code == 200
+        first = client.get("/api/next-card").json()
+        assert first["can_undo"] is False and first["can_redo"] is False
+        assert client.post("/api/redo").json()["redone"] is False
+
+        cid = first["card"]["card_id"]
+        assert client.post(
+            "/api/grade",
+            json={"kind": "card", "card_id": cid, "rating": "good", "duration_ms": 900},
+        ).status_code == 200
+        after = client.get("/api/next-card").json()
+        assert after["can_undo"] is True and after["can_redo"] is False
+        engine = app.state.container.study_engine
+        reviews_before = engine.user_db.get_all_reviews()
+
+        assert client.post("/api/undo").json()["undone"] is True
+        undone = client.get("/api/next-card").json()
+        assert undone["can_redo"] is True and undone["can_undo"] is False
+        assert undone["card"]["card_id"] == cid
+        assert engine.user_db.get_all_reviews() == []
+
+        redo = client.post("/api/redo").json()
+        assert redo["redone"] is True and redo["card_id"] == cid
+        redone_reviews = engine.user_db.get_all_reviews()
+        assert [(r.card_id, r.rating, r.reviewed_at, r.duration_ms) for r in redone_reviews] == [
+            (r.card_id, r.rating, r.reviewed_at, r.duration_ms) for r in reviews_before
+        ]
+
+        # A new grade after an undo clears the redo stack
+        client.post("/api/undo")
+        nxt = client.get("/api/next-card").json()
+        client.post(
+            "/api/grade",
+            json={"kind": "card", "card_id": nxt["card"]["card_id"], "rating": "again"},
+        )
+        assert client.get("/api/next-card").json()["can_redo"] is False

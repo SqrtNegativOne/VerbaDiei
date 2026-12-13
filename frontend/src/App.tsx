@@ -5,10 +5,11 @@ import {
   submitGrade,
   submitPlacementPrior,
   undoLastReview,
+  redoLastReview,
 } from "./api/client";
 import { DoneScreen } from "./components/DoneScreen";
 import { Flashcard } from "./components/Flashcard";
-import { BookImportIcon, SettingsIcon, UndoIcon } from "./components/Icons";
+import { BookImportIcon, RedoIcon, SettingsIcon, UndoIcon } from "./components/Icons";
 import { ImportDrawer } from "./components/ImportDrawer";
 import { OnboardingSlider } from "./components/OnboardingSlider";
 import { PseudowordCard } from "./components/PseudowordCard";
@@ -211,6 +212,22 @@ export default function App() {
     }
   }, [submitting, extraSession, loadNextCard, notify]);
 
+  const handleRedo = useCallback(async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await redoLastReview();
+      if (res.redone) {
+        notify("Redid last swipe");
+        await loadNextCard(extraSession);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not redo", true);
+    } finally {
+      setSubmitting(false);
+    }
+  }, [submitting, extraSession, loadNextCard, notify]);
+
   const handleKeepStudying = useCallback(async () => {
     setExtraSession(true);
     await loadNextCard(true);
@@ -264,6 +281,8 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const canUndoNow = Boolean(nextCard?.can_undo) && !showPriorOnboarding;
+      const canRedoNow = Boolean(nextCard?.can_redo) && !showPriorOnboarding;
 
       if (e.key === "Escape" && drawer !== "none") {
         e.preventDefault();
@@ -297,7 +316,13 @@ export default function App() {
 
       if (e.key === "z" || e.key === "Z") {
         e.preventDefault();
-        void handleUndo();
+        if (canUndoNow) void handleUndo();
+        return;
+      }
+
+      if (e.key === "y" || e.key === "Y") {
+        e.preventDefault();
+        if (canRedoNow) void handleRedo();
         return;
       }
 
@@ -318,7 +343,7 @@ export default function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [drawer, isFlipped, loading, submitting, showPriorOnboarding, nextCard?.status, handleUndo]);
+  }, [drawer, isFlipped, loading, submitting, showPriorOnboarding, nextCard?.status, nextCard?.can_undo, nextCard?.can_redo, handleUndo, handleRedo]);
 
   const cardInteractionDisabled = submitting || drawer !== "none";
 
@@ -327,16 +352,30 @@ export default function App() {
       {/* Subtle floating corner controls */}
       <nav className="corner-bar" aria-label="Controls">
         <div className="corner-group">
-          <button
-            type="button"
-            className="icon-btn tooltip-left"
-            aria-label="Undo last swipe"
-            data-tooltip="Undo (Z)"
-            disabled={submitting}
-            onClick={() => void handleUndo()}
-          >
-            <UndoIcon />
-          </button>
+          {nextCard?.can_undo && !showPriorOnboarding && (
+            <button
+              type="button"
+              className="icon-btn tooltip-left"
+              aria-label="Undo last swipe"
+              data-tooltip="Undo (Z)"
+              disabled={submitting}
+              onClick={() => void handleUndo()}
+            >
+              <UndoIcon />
+            </button>
+          )}
+          {nextCard?.can_redo && !showPriorOnboarding && (
+            <button
+              type="button"
+              className="icon-btn tooltip-left"
+              aria-label="Redo last undone swipe"
+              data-tooltip="Redo (Y)"
+              disabled={submitting}
+              onClick={() => void handleRedo()}
+            >
+              <RedoIcon />
+            </button>
+          )}
         </div>
 
         <div className="corner-group">

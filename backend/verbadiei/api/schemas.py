@@ -105,6 +105,8 @@ class NextCardResponse(BaseModel):
     placement_progress: PlacementProgressOut | None = None
     study_progress: StudyProgressOut | None = None
     can_keep_studying: bool = True
+    can_undo: bool = False
+    can_redo: bool = False
 
 
 class GradeCardRequest(BaseModel):
@@ -140,6 +142,15 @@ class GradeResponse(BaseModel):
     theta_sd: float
     guess_g: float
     next_due: datetime | None = None
+
+
+class RedoResponse(BaseModel):
+    ok: bool = True
+    redone: bool
+    kind: Literal["card", "pseudoword"] | None = None
+    card_id: str | None = None
+    lure_id: str | None = None
+    placement_complete: bool
 
 
 class UndoResponse(BaseModel):

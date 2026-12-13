@@ -85,6 +85,8 @@ export interface NextCardResponse {
   placement_progress: PlacementProgressOut | null;
   study_progress: StudyProgressOut | null;
   can_keep_studying: boolean;
+  can_undo: boolean;
+  can_redo: boolean;
 }
 
 export interface GradeCardRequest {
@@ -112,6 +114,15 @@ export interface GradeResponse {
   theta_sd: number;
   guess_g: number;
   next_due: string | null;
+}
+
+export interface RedoResponse {
+  ok: boolean;
+  redone: boolean;
+  kind: "card" | "pseudoword" | null;
+  card_id: string | null;
+  lure_id: string | null;
+  placement_complete: boolean;
 }
 
 export interface UndoResponse {

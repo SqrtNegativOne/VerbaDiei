@@ -59,6 +59,7 @@ _KEY_PLACEMENT_PSEUDOWORDS = "placement_pseudoword_events"
 _KEY_ACTION_STACK = "last_action_stack"
 _KEY_PLACEMENT_BASELINE_THETA = "placement_baseline_theta"
 _KEY_PLACEMENT_PRIOR = "placement_prior"
+_KEY_REDO_STACK = "redo_stack"
 
 _DURATION_MOVING_AVG_WINDOW = 30
 _DURATION_MIN_SEC = 1.0
@@ -133,6 +134,17 @@ class GradeResult:
     theta_sd: float
     guess_g: float
     next_due: datetime | None = None
+
+
+@dataclass(frozen=True)
+class RedoResult:
+    """Outcome summary returned after re-applying the most recently undone action."""
+
+    redone: bool
+    kind: Literal["card", "pseudoword"] | None
+    card_id: str | None
+    lure_id: str | None
+    placement_complete: bool
 
 
 @dataclass(frozen=True)
@@ -296,6 +308,7 @@ class StudyEngine:
         norm_rating = rating.strip().lower()
 
         now_utc = _resolve_now(now)
+        self._clear_redo_stack()
         settings = self.user_db.get_settings()
         irt_state = self.get_irt_state()
 
@@ -385,6 +398,7 @@ class StudyEngine:
             raise KeyError(f"Unknown lure_id: {lure_id!r}")
 
         now_utc = _resolve_now(now)
+        self._clear_redo_stack()
         irt_state = self.get_irt_state()
         irt_state = update_pseudoword(irt_state, bool(fooled), self.irt_config)
         self._save_irt_state(irt_state, now_utc)
@@ -422,6 +436,69 @@ class StudyEngine:
 
     # -- Undo & placement retake ---------------------------------------------
 
+    def can_undo(self) -> bool:
+        """True when an undoable review or placement pseudoword response exists."""
+        min_rev_id = self._get_placement_min_review_id()
+        last_review = self.user_db.get_last_review()
+        return (
+            last_review is not None and last_review.id > min_rev_id
+        ) or len(self._get_pseudoword_events()) > 0
+
+    def can_redo(self) -> bool:
+        """True when an undone action is waiting to be re-applied."""
+        return len(self._get_redo_stack()) > 0
+
+    def _get_redo_stack(self) -> list[dict[str, Any]]:
+        raw = self.user_db.get_setting_raw(_KEY_REDO_STACK, [])
+        return list(raw) if isinstance(raw, list) else []
+
+    def _clear_redo_stack(self) -> None:
+        if self._get_redo_stack():
+            self.user_db.set_setting_raw(_KEY_REDO_STACK, [])
+
+    def _push_redo(self, entry: dict[str, Any]) -> None:
+        stack = self._get_redo_stack()
+        stack.append(entry)
+        self.user_db.set_setting_raw(
+            _KEY_REDO_STACK, stack[-_MAX_ACTION_STACK_LEN:]
+        )
+
+    def redo_last(self, *, now: datetime | None = None) -> RedoResult:
+        """Re-apply the most recently undone action with its original rating/timestamp."""
+        stack = self._get_redo_stack()
+        if not stack:
+            irt_state = self.get_irt_state()
+            return RedoResult(False, None, None, None, irt_state.placement_complete)
+        entry = stack.pop()
+        try:
+            if entry.get("kind") == "pseudoword":
+                res = self.grade_pseudoword(
+                    str(entry["lure_id"]),
+                    bool(entry["fooled"]),
+                    duration_ms=int(entry.get("duration_ms", 0)),
+                    now=normalize_utc(entry["reviewed_at"]),
+                )
+                kind: Literal["card", "pseudoword"] = "pseudoword"
+            else:
+                res = self.grade_card(
+                    str(entry["card_id"]),
+                    str(entry["rating"]),
+                    duration_ms=int(entry.get("duration_ms", 0)),
+                    context=str(entry.get("context") or "study"),
+                    now=normalize_utc(entry["reviewed_at"]),
+                )
+                kind = "card"
+        finally:
+            # grade_* clears the redo stack; restore what remains below the popped entry.
+            self.user_db.set_setting_raw(_KEY_REDO_STACK, stack)
+        return RedoResult(
+            redone=True,
+            kind=kind,
+            card_id=entry.get("card_id") if kind == "card" else None,
+            lure_id=entry.get("lure_id") if kind == "pseudoword" else None,
+            placement_complete=res.placement_complete,
+        )
+
     def undo_last(self, *, now: datetime | None = None) -> UndoResult:
         """Revert the most recent card review or placement pseudoword response."""
         now_utc = _resolve_now(now)
@@ -451,6 +528,15 @@ class StudyEngine:
 
         if action_kind == "pseudoword":
             removed_pw = pw_events.pop()
+            self._push_redo(
+                {
+                    "kind": "pseudoword",
+                    "lure_id": str(removed_pw["lure_id"]),
+                    "fooled": bool(removed_pw["fooled"]),
+                    "reviewed_at": removed_pw["reviewed_at"],
+                    "duration_ms": int(removed_pw.get("duration_ms", 0)),
+                }
+            )
             self.user_db.set_setting_raw(_KEY_PLACEMENT_PSEUDOWORDS, pw_events)
             self._pop_matching_action("pseudoword")
             new_irt = self._recompute_and_save_irt_state(now_utc)
@@ -474,6 +560,16 @@ class StudyEngine:
             )
 
         self._pop_matching_action("card", review_id=removed_review.id)
+        self._push_redo(
+            {
+                "kind": "card",
+                "card_id": removed_review.card_id,
+                "rating": removed_review.rating,
+                "duration_ms": removed_review.duration_ms,
+                "context": removed_review.context,
+                "reviewed_at": removed_review.reviewed_at,
+            }
+        )
 
         # If that was the card's only remaining review, return it to staged queue
         if not self.user_db.get_reviews_for_card(removed_review.card_id):
@@ -498,6 +594,7 @@ class StudyEngine:
         self.user_db.set_setting_raw(_KEY_PLACEMENT_MIN_REVIEW_ID, min_rev_id)
         self.user_db.set_setting_raw(_KEY_PLACEMENT_PSEUDOWORDS, [])
         self.user_db.set_setting_raw(_KEY_ACTION_STACK, [])
+        self.user_db.set_setting_raw(_KEY_REDO_STACK, [])
         self.user_db.set_setting_raw(_KEY_PLACEMENT_BASELINE_THETA, None)
         self.user_db.set_setting_raw(_KEY_PLACEMENT_PRIOR, None)
 
@@ -521,37 +618,72 @@ class StudyEngine:
         return self._recompute_and_save_irt_state(now_utc)
 
     def get_prior_sample_bands(self) -> list[dict[str, Any]]:
-        """Return representative catalog lemmas across theta bands for the onboarding slider."""
+        """Return representative, non-outlier catalog lemmas across theta bands for the onboarding slider."""
         primary = self.catalog_db.get_all_primary_cards()
-        lemma_z: dict[str, float] = {}
+        skip_suffixes = ("ly", "ness", "less", "ing", "ed", "ment", "ity", "ers")
+
+        # Prefer clean adjectives/verbs with real corpus frequency (avoids proper-noun
+        # Zipf outliers and zero-frequency morphological oddities like 'wormless').
+        preferred: dict[str, tuple[float, float]] = {}
+        fallback: dict[str, tuple[float, float]] = {}
         for card in primary:
             lem = card.lemma.strip()
             if len(lem) < 4 or not lem.isalpha() or not lem.islower():
                 continue
-            if lem not in lemma_z:
-                lemma_z[lem] = card.prevalence_z
+            if lem not in fallback:
+                fallback[lem] = (card.prevalence_z, card.zipf)
+            if (
+                card.pos in ("adj", "verb")
+                and len(lem) >= 5
+                and card.zipf >= 2.0
+                and not lem.endswith(skip_suffixes)
+                and lem not in preferred
+            ):
+                preferred[lem] = (card.prevalence_z, card.zipf)
 
-        items = list(lemma_z.items())
+        pool = list(preferred.items()) if len(preferred) >= 120 else list(fallback.items())
+        # Dense grid in the skewed A1-C2 region [-2.55, -1.50] + smooth tail up to +0.45
+        theta_grid = [
+            -2.52, -2.44, -2.36, -2.26, -2.16, -2.04, -1.90, -1.74, -1.55,
+            -1.35, -1.10, -0.82, -0.50, -0.15, 0.25, 0.45,
+        ]
         bands: list[dict[str, Any]] = []
-        for step_idx in range(16):
-            theta = round(-2.4 + step_idx * 0.2, 2)
+        for theta in theta_grid:
             z_target = -theta
-            near = sorted(items, key=lambda pair: abs(pair[1] - z_target))[:40]
+            near = [
+                (lem, z, zp)
+                for lem, (z, zp) in pool
+                if abs(z - z_target) <= 0.10
+            ]
+            if len(near) < 12:
+                near = sorted(
+                    ((lem, z, zp) for lem, (z, zp) in pool),
+                    key=lambda item: abs(item[1] - z_target),
+                )[:25]
+            zipfs = sorted(item[2] for item in near)
+            med_zipf = zipfs[len(zipfs) // 2] if zipfs else 2.5
+            # Pick typical-frequency words right on the median Zipf-vs-Prevalence curve
+            near.sort(
+                key=lambda item: (
+                    abs(item[2] - med_zipf) + 0.8 * abs(item[1] - z_target),
+                    item[0],
+                )
+            )
             chosen: list[str] = []
             used_initials: set[str] = set()
-            for lem, _ in near:
+            for lem, _, _ in near:
                 if lem[0] not in used_initials:
                     chosen.append(lem)
                     used_initials.add(lem[0])
                     if len(chosen) >= 5:
                         break
             if len(chosen) < 5:
-                for lem, _ in near:
+                for lem, _, _ in near:
                     if lem not in chosen:
                         chosen.append(lem)
                         if len(chosen) >= 5:
                             break
-            bands.append({"theta": theta, "words": chosen})
+            bands.append({"theta": round(theta, 2), "words": chosen})
         return bands
 
     # -- Placement internals -------------------------------------------------
@@ -1376,4 +1508,5 @@ __all__ = [
     "PlacementProgress",
     "StudyEngine",
     "UndoResult",
+    "RedoResult",
 ]
