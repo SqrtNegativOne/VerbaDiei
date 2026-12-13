@@ -1,0 +1,507 @@
+"""Read-only catalog SQLite schema and repository (SPEC.md §8.1)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+_SQLITE_CHUNK_SIZE = 500
+
+CATALOG_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS cards (
+    card_id TEXT PRIMARY KEY,
+    lemma TEXT NOT NULL,
+    pos TEXT NOT NULL,
+    etymology_num INTEGER NOT NULL DEFAULT 1,
+    cluster_idx INTEGER NOT NULL DEFAULT 1,
+    prevalence_z REAL NOT NULL,
+    zipf REAL NOT NULL,
+    importance REAL NOT NULL,
+    ipa TEXT,
+    unlock_after_card_id TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_cards_lemma ON cards(lemma);
+CREATE INDEX IF NOT EXISTS idx_cards_prevalence_z ON cards(prevalence_z);
+CREATE INDEX IF NOT EXISTS idx_cards_unlock_after ON cards(unlock_after_card_id);
+
+CREATE TABLE IF NOT EXISTS senses (
+    sense_id TEXT PRIMARY KEY,
+    card_id TEXT NOT NULL,
+    sense_order INTEGER NOT NULL,
+    parent_gloss TEXT,
+    gloss TEXT NOT NULL,
+    example_sentence TEXT,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    FOREIGN KEY (card_id) REFERENCES cards(card_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_senses_card_id ON senses(card_id, sense_order);
+
+CREATE TABLE IF NOT EXISTS card_topics (
+    card_id TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    PRIMARY KEY (card_id, topic),
+    FOREIGN KEY (card_id) REFERENCES cards(card_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_card_topics_topic ON card_topics(topic);
+CREATE INDEX IF NOT EXISTS idx_card_topics_card_id ON card_topics(card_id);
+
+CREATE TABLE IF NOT EXISTS neighbors (
+    card_id TEXT NOT NULL,
+    neighbor_card_id TEXT NOT NULL,
+    similarity REAL NOT NULL,
+    is_wiktionary_syn INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (card_id, neighbor_card_id),
+    FOREIGN KEY (card_id) REFERENCES cards(card_id) ON DELETE CASCADE,
+    FOREIGN KEY (neighbor_card_id) REFERENCES cards(card_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_neighbors_card_id ON neighbors(card_id);
+
+CREATE TABLE IF NOT EXISTS inflections (
+    form TEXT NOT NULL,
+    lemma TEXT NOT NULL,
+    PRIMARY KEY (form, lemma)
+);
+
+CREATE INDEX IF NOT EXISTS idx_inflections_form ON inflections(form);
+
+CREATE TABLE IF NOT EXISTS pseudowords (
+    lure_id TEXT PRIMARY KEY,
+    word TEXT NOT NULL UNIQUE,
+    source_lemma TEXT NOT NULL,
+    prevalence_z REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pseudowords_prevalence_z ON pseudowords(prevalence_z);
+"""
+
+
+@dataclass(frozen=True)
+class CardRecord:
+    """Single studyable card (one lemma + pos + etymology + sense cluster)."""
+
+    card_id: str
+    lemma: str
+    pos: str
+    etymology_num: int
+    cluster_idx: int
+    prevalence_z: float
+    zipf: float
+    importance: float
+    ipa: str | None = None
+    unlock_after_card_id: str | None = None
+
+
+@dataclass(frozen=True)
+class SenseRecord:
+    """Single dictionary sense belonging to a card."""
+
+    sense_id: str
+    card_id: str
+    sense_order: int
+    parent_gloss: str | None
+    gloss: str
+    example_sentence: str | None
+    tags: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class NeighborRecord:
+    """Directed edge in the near-synonym / interference neighbor graph."""
+
+    card_id: str
+    neighbor_card_id: str
+    similarity: float
+    is_wiktionary_syn: bool
+
+
+@dataclass(frozen=True)
+class PseudowordRecord:
+    """Level-matched pseudoword lure for placement testing."""
+
+    lure_id: str
+    word: str
+    source_lemma: str
+    prevalence_z: float
+
+
+@dataclass(frozen=True)
+class TopicSummary:
+    """Built-in Wiktionary topic domain and its card count."""
+
+    topic: str
+    card_count: int
+
+
+def init_catalog_schema(conn: sqlite3.Connection) -> None:
+    """Create all catalog.sqlite tables and indexes idempotently."""
+    conn.execute("PRAGMA foreign_keys = ON;")
+    conn.executescript(CATALOG_SCHEMA_SQL)
+    conn.commit()
+
+
+def _row_to_card(row: sqlite3.Row) -> CardRecord:
+    return CardRecord(
+        card_id=row["card_id"],
+        lemma=row["lemma"],
+        pos=row["pos"],
+        etymology_num=int(row["etymology_num"]),
+        cluster_idx=int(row["cluster_idx"]),
+        prevalence_z=float(row["prevalence_z"]),
+        zipf=float(row["zipf"]),
+        importance=float(row["importance"]),
+        ipa=row["ipa"],
+        unlock_after_card_id=row["unlock_after_card_id"],
+    )
+
+
+def _row_to_sense(row: sqlite3.Row) -> SenseRecord:
+    raw_tags = row["tags_json"]
+    tags = json.loads(raw_tags) if raw_tags else []
+    return SenseRecord(
+        sense_id=row["sense_id"],
+        card_id=row["card_id"],
+        sense_order=int(row["sense_order"]),
+        parent_gloss=row["parent_gloss"],
+        gloss=row["gloss"],
+        example_sentence=row["example_sentence"],
+        tags=list(tags),
+    )
+
+
+def _row_to_neighbor(row: sqlite3.Row) -> NeighborRecord:
+    return NeighborRecord(
+        card_id=row["card_id"],
+        neighbor_card_id=row["neighbor_card_id"],
+        similarity=float(row["similarity"]),
+        is_wiktionary_syn=bool(row["is_wiktionary_syn"]),
+    )
+
+
+def _row_to_pseudoword(row: sqlite3.Row) -> PseudowordRecord:
+    return PseudowordRecord(
+        lure_id=row["lure_id"],
+        word=row["word"],
+        source_lemma=row["source_lemma"],
+        prevalence_z=float(row["prevalence_z"]),
+    )
+
+
+def _chunks(items: Sequence[str], size: int = _SQLITE_CHUNK_SIZE) -> Iterable[Sequence[str]]:
+    for i in range(0, len(items), size):
+        yield items[i : i + size]
+
+
+class CatalogDB:
+    """Thread-safe read-oriented repository over catalog.sqlite."""
+
+    def __init__(self, db_path: str | Path, *, read_only: bool = False) -> None:
+        self.db_path = Path(db_path)
+        self.read_only = read_only
+        self._lock = threading.RLock()
+        if read_only:
+            uri = f"{self.db_path.resolve().as_uri()}?mode=ro"
+            self.conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+        else:
+            self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON;")
+
+    def __enter__(self) -> CatalogDB:
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.close()
+
+    def close(self) -> None:
+        with self._lock:
+            self.conn.close()
+
+    # -- Cards ---------------------------------------------------------------
+
+    def count_cards(self) -> int:
+        with self._lock:
+            row = self.conn.execute("SELECT COUNT(*) AS cnt FROM cards").fetchone()
+            return int(row["cnt"]) if row else 0
+
+    def get_card(self, card_id: str) -> CardRecord | None:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT * FROM cards WHERE card_id = ?",
+                (card_id,),
+            ).fetchone()
+            return _row_to_card(row) if row else None
+
+    def get_cards_by_ids(self, card_ids: Sequence[str]) -> dict[str, CardRecord]:
+        unique_ids = list(dict.fromkeys(card_ids))
+        if not unique_ids:
+            return {}
+        result: dict[str, CardRecord] = {}
+        with self._lock:
+            for chunk in _chunks(unique_ids):
+                placeholders = ",".join("?" for _ in chunk)
+                rows = self.conn.execute(
+                    f"SELECT * FROM cards WHERE card_id IN ({placeholders})",
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    card = _row_to_card(row)
+                    result[card.card_id] = card
+        return result
+
+    def get_cards_by_lemma(self, lemma: str) -> list[CardRecord]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT * FROM cards
+                WHERE lemma = ?
+                ORDER BY etymology_num ASC, cluster_idx ASC, pos ASC, card_id ASC
+                """,
+                (lemma.lower(),),
+            ).fetchall()
+            return [_row_to_card(r) for r in rows]
+
+    def get_cards_by_lemmas(self, lemmas: Sequence[str]) -> list[CardRecord]:
+        normalized = list(dict.fromkeys(lem.lower() for lem in lemmas if lem))
+        if not normalized:
+            return []
+        result: list[CardRecord] = []
+        with self._lock:
+            for chunk in _chunks(normalized):
+                placeholders = ",".join("?" for _ in chunk)
+                rows = self.conn.execute(
+                    f"""
+                    SELECT * FROM cards
+                    WHERE lemma IN ({placeholders})
+                    ORDER BY lemma ASC, etymology_num ASC, cluster_idx ASC, card_id ASC
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                result.extend(_row_to_card(r) for r in rows)
+        return result
+
+    def get_all_cards(self) -> list[CardRecord]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM cards ORDER BY card_id ASC"
+            ).fetchall()
+            return [_row_to_card(r) for r in rows]
+
+    def get_all_primary_cards(self) -> list[CardRecord]:
+        """Return all cards that do not require unlocking after a primary cluster."""
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT * FROM cards
+                WHERE unlock_after_card_id IS NULL
+                ORDER BY card_id ASC
+                """
+            ).fetchall()
+            return [_row_to_card(r) for r in rows]
+
+    def get_unlockable_cards(self, unlocked_parent_card_ids: Iterable[str]) -> list[CardRecord]:
+        """Return secondary-cluster cards whose prerequisite card is in unlocked_parent_card_ids."""
+        parent_ids = list(dict.fromkeys(unlocked_parent_card_ids))
+        if not parent_ids:
+            return []
+        result: list[CardRecord] = []
+        with self._lock:
+            for chunk in _chunks(parent_ids):
+                placeholders = ",".join("?" for _ in chunk)
+                rows = self.conn.execute(
+                    f"""
+                    SELECT * FROM cards
+                    WHERE unlock_after_card_id IN ({placeholders})
+                    ORDER BY card_id ASC
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                result.extend(_row_to_card(r) for r in rows)
+        return result
+
+    # -- Senses --------------------------------------------------------------
+
+    def get_senses(self, card_id: str) -> list[SenseRecord]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT * FROM senses
+                WHERE card_id = ?
+                ORDER BY sense_order ASC, sense_id ASC
+                """,
+                (card_id,),
+            ).fetchall()
+            return [_row_to_sense(r) for r in rows]
+
+    def get_senses_for_cards(self, card_ids: Sequence[str]) -> dict[str, list[SenseRecord]]:
+        unique_ids = list(dict.fromkeys(card_ids))
+        if not unique_ids:
+            return {}
+        result: dict[str, list[SenseRecord]] = {cid: [] for cid in unique_ids}
+        with self._lock:
+            for chunk in _chunks(unique_ids):
+                placeholders = ",".join("?" for _ in chunk)
+                rows = self.conn.execute(
+                    f"""
+                    SELECT * FROM senses
+                    WHERE card_id IN ({placeholders})
+                    ORDER BY card_id ASC, sense_order ASC, sense_id ASC
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    sense = _row_to_sense(row)
+                    result.setdefault(sense.card_id, []).append(sense)
+        return result
+
+    # -- Neighbors -----------------------------------------------------------
+
+    def get_neighbors(self, card_id: str) -> list[NeighborRecord]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT * FROM neighbors
+                WHERE card_id = ?
+                ORDER BY is_wiktionary_syn DESC, similarity DESC, neighbor_card_id ASC
+                """,
+                (card_id,),
+            ).fetchall()
+            return [_row_to_neighbor(r) for r in rows]
+
+    def get_neighbor_ids(self, card_id: str) -> set[str]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT neighbor_card_id FROM neighbors WHERE card_id = ?",
+                (card_id,),
+            ).fetchall()
+            return {row["neighbor_card_id"] for row in rows}
+
+    # -- Topics / Domains ----------------------------------------------------
+
+    def get_topics_summary(self) -> list[TopicSummary]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT topic, COUNT(DISTINCT card_id) AS card_count
+                FROM card_topics
+                GROUP BY topic
+                ORDER BY card_count DESC, topic ASC
+                """
+            ).fetchall()
+            return [TopicSummary(topic=r["topic"], card_count=int(r["card_count"])) for r in rows]
+
+    def get_topics_for_card(self, card_id: str) -> list[str]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT topic FROM card_topics WHERE card_id = ? ORDER BY topic ASC",
+                (card_id,),
+            ).fetchall()
+            return [row["topic"] for row in rows]
+
+    def get_cards_by_topic(self, topic: str) -> list[CardRecord]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT c.*
+                FROM cards c
+                INNER JOIN card_topics ct ON ct.card_id = c.card_id
+                WHERE ct.topic = ?
+                ORDER BY c.importance DESC, c.card_id ASC
+                """,
+                (topic.lower(),),
+            ).fetchall()
+            return [_row_to_card(r) for r in rows]
+
+    # -- Inflections / Lemmatization -----------------------------------------
+
+    def lookup_lemma(self, form: str) -> list[str]:
+        """Resolve a single surface word form to matching catalog lemma(s)."""
+        norm = form.strip().lower()
+        if not norm:
+            return []
+        return self.lookup_lemmas([norm]).get(norm, [])
+
+    def lookup_lemmas(self, forms: Iterable[str]) -> dict[str, list[str]]:
+        """Batch-resolve surface word forms to matching catalog lemma(s).
+
+        Checks both the `inflections` table and direct `cards.lemma` matches.
+        Exact lemma matches are placed first when present.
+        """
+        normalized = list(dict.fromkeys(f.strip().lower() for f in forms if f and f.strip()))
+        if not normalized:
+            return {}
+
+        direct_lemmas: set[str] = set()
+        inflected: dict[str, list[str]] = {}
+
+        with self._lock:
+            for chunk in _chunks(normalized):
+                placeholders = ",".join("?" for _ in chunk)
+
+                card_rows = self.conn.execute(
+                    f"SELECT DISTINCT lemma FROM cards WHERE lemma IN ({placeholders})",
+                    tuple(chunk),
+                ).fetchall()
+                for r in card_rows:
+                    direct_lemmas.add(r["lemma"])
+
+                infl_rows = self.conn.execute(
+                    f"""
+                    SELECT form, lemma FROM inflections
+                    WHERE form IN ({placeholders})
+                    ORDER BY form ASC, lemma ASC
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for r in infl_rows:
+                    inflected.setdefault(r["form"], []).append(r["lemma"])
+
+        result: dict[str, list[str]] = {}
+        for form in normalized:
+            matches: list[str] = []
+            if form in direct_lemmas:
+                matches.append(form)
+            for lem in inflected.get(form, []):
+                if lem not in matches:
+                    matches.append(lem)
+            if matches:
+                result[form] = matches
+        return result
+
+    # -- Pseudowords ---------------------------------------------------------
+
+    def get_pseudoword(self, lure_id: str) -> PseudowordRecord | None:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT * FROM pseudowords WHERE lure_id = ?",
+                (lure_id,),
+            ).fetchone()
+            return _row_to_pseudoword(row) if row else None
+
+    def get_pseudowords_in_band(self, z_min: float, z_max: float) -> list[PseudowordRecord]:
+        lo, hi = (z_min, z_max) if z_min <= z_max else (z_max, z_min)
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT * FROM pseudowords
+                WHERE prevalence_z >= ? AND prevalence_z <= ?
+                ORDER BY prevalence_z ASC, lure_id ASC
+                """,
+                (lo, hi),
+            ).fetchall()
+            return [_row_to_pseudoword(r) for r in rows]
+
+    def get_all_pseudowords(self) -> list[PseudowordRecord]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM pseudowords ORDER BY prevalence_z ASC, lure_id ASC"
+            ).fetchall()
+            return [_row_to_pseudoword(r) for r in rows]
