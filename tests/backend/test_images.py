@@ -623,3 +623,136 @@ class TestConcretenessGating:
                 unrated_imgs = await svc.get_or_fetch_images("unrated#noun#e1#c1")
                 assert len(unrated_imgs) == 1
                 assert calls > calls_before
+
+
+class TestSubprocessImageWorker:
+    def test_worker_fetches_and_persists_atomically_with_mock_client(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from verbadiei.services import image_worker
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            url = str(request.url)
+            if url.startswith(WIKIMEDIA_API_URL):
+                pages = dict(
+                    [
+                        _wikimedia_page(
+                            201,
+                            1,
+                            "File:Lantern_glow.jpg",
+                            "image/jpeg",
+                            "https://upload.wikimedia.org/thumb/lantern.jpg",
+                            artist="Carl Photo",
+                        ),
+                        _wikimedia_page(
+                            202,
+                            2,
+                            "File:Lantern_night.png",
+                            "image/png",
+                            "https://upload.wikimedia.org/thumb/lantern2.png",
+                            artist="Dana Photo",
+                        ),
+                    ]
+                )
+                return httpx.Response(200, json={"query": {"pages": pages}})
+            if url.endswith(".png"):
+                return httpx.Response(
+                    200, content=FAKE_PNG, headers={"content-type": "image/png"}
+                )
+            return httpx.Response(
+                200, content=FAKE_JPEG, headers={"content-type": "image/jpeg"}
+            )
+
+        mock_client = httpx.Client(transport=httpx.MockTransport(handler))
+        monkeypatch.setattr(image_worker, "_get_worker_client", lambda _t: mock_client)
+
+        cache_dir = tmp_path / "worker_cache" / "lantern_noun_e1_c1"
+        try:
+            status = image_worker.fetch_and_persist_card_images_worker(
+                card_id="lantern#noun#e1#c1",
+                lemma="lantern",
+                pos="noun",
+                gloss="A portable lamp with a transparent case.",
+                cache_dir=str(cache_dir),
+                user_agent=USER_AGENT,
+                pexels_api_key=None,
+                unsplash_access_key=None,
+                max_images=4,
+                request_timeout=5.0,
+            )
+        finally:
+            mock_client.close()
+
+        assert status == "ok"
+        assert (cache_dir / "0.jpg").read_bytes() == FAKE_JPEG
+        assert (cache_dir / "1.png").read_bytes() == FAKE_PNG
+        assert not list(cache_dir.glob("*.tmp"))
+        meta = json.loads((cache_dir / "metadata.json").read_text(encoding="utf-8"))
+        assert meta["status"] == "ok"
+        assert len(meta["images"]) == 2
+
+    async def test_image_service_dispatches_to_worker_process_when_no_mock_client(
+        self, seeded_catalog_path: Path, tmp_path: Path
+    ) -> None:
+        from verbadiei.services.image_worker import _write_cache_files
+
+        cfg = _make_config(tmp_path, seeded_catalog_path)
+        card_id = "ephemeral#adj#e1#c1"
+        worker_calls: list[dict[str, Any]] = []
+
+        with CatalogDB(seeded_catalog_path, read_only=True) as cat:
+            svc = ImageService(cat, cfg, use_process_pool=True)
+            try:
+                async def fake_worker_dispatch(**kwargs: Any) -> None:
+                    worker_calls.append(kwargs)
+                    _write_cache_files(
+                        kwargs["cache_dir"],
+                        kwargs["card_id"],
+                        [
+                            (
+                                FAKE_JPEG,
+                                "image/jpeg",
+                                {
+                                    "source": "wikimedia",
+                                    "attribution": "Worker Test",
+                                    "source_url": "",
+                                },
+                            )
+                        ],
+                        had_error=False,
+                        download_had_error=False,
+                    )
+
+                svc._fetch_in_worker_process = fake_worker_dispatch  # type: ignore[method-assign]
+
+                images = await svc.get_or_fetch_images(card_id)
+                assert len(worker_calls) == 1
+                assert worker_calls[0]["card_id"] == card_id
+                assert len(images) == 1
+                assert images[0].attribution == "Worker Test"
+                assert images[0].path.read_bytes() == FAKE_JPEG
+
+                # Subsequent call hits disk cache with zero worker calls
+                cached = await svc.get_or_fetch_images(card_id)
+                assert cached == images
+                assert len(worker_calls) == 1
+            finally:
+                svc.close()
+
+    async def test_process_pool_runs_in_isolated_os_process(
+        self, seeded_catalog_path: Path, tmp_path: Path
+    ) -> None:
+        import os
+
+        cfg = _make_config(tmp_path, seeded_catalog_path)
+        with CatalogDB(seeded_catalog_path, read_only=True) as cat:
+            svc = ImageService(cat, cfg, use_process_pool=True, max_workers=1)
+            try:
+                pool = svc._get_process_pool()
+                loop = asyncio.get_running_loop()
+                worker_pid = await loop.run_in_executor(pool, os.getpid)
+                assert isinstance(worker_pid, int)
+                assert worker_pid != os.getpid()
+            finally:
+                svc.close(wait=True)
+                assert svc._pool is None

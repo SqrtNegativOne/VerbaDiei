@@ -183,7 +183,7 @@ def _optional_col(row: sqlite3.Row, key: str, default: Any = None) -> Any:
 
 
 def _parse_json_tuple(raw: Any) -> tuple[str, ...]:
-    if not raw:
+    if not raw or raw == "[]":
         return ()
     try:
         parsed = json.loads(raw) if isinstance(raw, str) else raw
@@ -192,6 +192,73 @@ def _parse_json_tuple(raw: Any) -> tuple[str, ...]:
     except (TypeError, ValueError):
         pass
     return ()
+
+
+def _bulk_rows_to_cards(
+    col_names: Sequence[str], rows: Sequence[tuple[Any, ...]]
+) -> list[CardRecord]:
+    """Fast tuple-based CardRecord decoder for large catalog scans."""
+    if not rows:
+        return []
+    col_idx = {name: i for i, name in enumerate(col_names)}
+    i_card_id = col_idx["card_id"]
+    i_lemma = col_idx["lemma"]
+    i_pos = col_idx["pos"]
+    i_etym = col_idx["etymology_num"]
+    i_cluster = col_idx["cluster_idx"]
+    i_prev_z = col_idx["prevalence_z"]
+    i_zipf = col_idx["zipf"]
+    i_imp = col_idx["importance"]
+    i_ipa = col_idx["ipa"]
+    i_unlock = col_idx["unlock_after_card_id"]
+
+    i_display = col_idx.get("display_word")
+    i_imputed = col_idx.get("is_imputed")
+    i_tech = col_idx.get("is_technical")
+    i_tech_doms = col_idx.get("technical_domains_json")
+    i_subtlex = col_idx.get("subtlex_cd")
+    i_l2 = col_idx.get("l2_prevalence")
+    i_conc = col_idx.get("concreteness")
+    i_forms = col_idx.get("notable_forms_json")
+    i_alts = col_idx.get("alt_spellings_json")
+
+    parse_tuple = _parse_json_tuple
+    cards: list[CardRecord] = []
+    append = cards.append
+    for r in rows:
+        subtlex_raw = r[i_subtlex] if i_subtlex is not None else None
+        l2_raw = r[i_l2] if i_l2 is not None else None
+        conc_raw = r[i_conc] if i_conc is not None else None
+        append(
+            CardRecord(
+                card_id=r[i_card_id],
+                lemma=r[i_lemma],
+                pos=r[i_pos],
+                etymology_num=int(r[i_etym]),
+                cluster_idx=int(r[i_cluster]),
+                prevalence_z=float(r[i_prev_z]),
+                zipf=float(r[i_zipf]),
+                importance=float(r[i_imp]),
+                ipa=r[i_ipa],
+                unlock_after_card_id=r[i_unlock],
+                display_word=r[i_display] if i_display is not None else None,
+                is_imputed=bool(r[i_imputed]) if i_imputed is not None else False,
+                is_technical=bool(r[i_tech]) if i_tech is not None else False,
+                technical_domains=(
+                    parse_tuple(r[i_tech_doms]) if i_tech_doms is not None else ()
+                ),
+                subtlex_cd=float(subtlex_raw) if subtlex_raw is not None else None,
+                l2_prevalence=float(l2_raw) if l2_raw is not None else None,
+                concreteness=float(conc_raw) if conc_raw is not None else None,
+                notable_forms=(
+                    parse_tuple(r[i_forms]) if i_forms is not None else ()
+                ),
+                alt_spellings=(
+                    parse_tuple(r[i_alts]) if i_alts is not None else ()
+                ),
+            )
+        )
+    return cards
 
 
 def _row_to_card(row: sqlite3.Row) -> CardRecord:
@@ -273,6 +340,10 @@ class CatalogDB:
         self.db_path = Path(db_path)
         self.read_only = read_only
         self._lock = threading.RLock()
+        self._column_cache: dict[tuple[str, str], bool] = {}
+        self._primary_cards_cache: tuple[CardRecord, ...] | None = None
+        self._tech_domain_counts_cache: dict[str, int] | None = None
+        self._tech_domain_counts_checked: bool = False
         if read_only:
             uri = f"{self.db_path.resolve().as_uri()}?mode=ro"
             self.conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
@@ -356,22 +427,88 @@ class CatalogDB:
 
     def get_all_cards(self) -> list[CardRecord]:
         with self._lock:
-            rows = self.conn.execute(
-                "SELECT * FROM cards ORDER BY card_id ASC"
-            ).fetchall()
-            return [_row_to_card(r) for r in rows]
+            cur = self.conn.cursor()
+            cur.row_factory = None
+            rows = cur.execute("SELECT * FROM cards").fetchall()
+            col_names = [desc[0] for desc in (cur.description or ())]
+        cards = _bulk_rows_to_cards(col_names, rows)
+        cards.sort(key=lambda c: c.card_id)
+        return cards
 
     def get_all_primary_cards(self) -> list[CardRecord]:
         """Return all cards that do not require unlocking after a primary cluster."""
+        if self.read_only and self._primary_cards_cache is not None:
+            return list(self._primary_cards_cache)
+
         with self._lock:
-            rows = self.conn.execute(
+            if self.read_only and self._primary_cards_cache is not None:
+                return list(self._primary_cards_cache)
+            cur = self.conn.cursor()
+            cur.row_factory = None
+            rows = cur.execute(
+                "SELECT * FROM cards WHERE +unlock_after_card_id IS NULL"
+            ).fetchall()
+            col_names = [desc[0] for desc in (cur.description or ())]
+
+        cards = _bulk_rows_to_cards(col_names, rows)
+        cards.sort(key=lambda c: c.card_id)
+        if self.read_only:
+            with self._lock:
+                self._primary_cards_cache = tuple(cards)
+        return cards
+
+    def get_primary_technical_domain_counts(self) -> dict[str, int] | None:
+        """Fast SQL aggregation of primary technical card counts by canonical domain.
+
+        Returns ``None`` if the catalog lacks precomputed technical columns so
+        callers can fall back to topic-based classification.
+        """
+        if self.read_only and self._tech_domain_counts_checked:
+            return (
+                dict(self._tech_domain_counts_cache)
+                if self._tech_domain_counts_cache is not None
+                else None
+            )
+
+        if not (
+            self.has_column("cards", "is_technical")
+            and self.has_column("cards", "technical_domains_json")
+        ):
+            if self.read_only:
+                with self._lock:
+                    self._tech_domain_counts_cache = None
+                    self._tech_domain_counts_checked = True
+            return None
+
+        with self._lock:
+            if self.read_only and self._tech_domain_counts_checked:
+                return (
+                    dict(self._tech_domain_counts_cache)
+                    if self._tech_domain_counts_cache is not None
+                    else None
+                )
+            cur = self.conn.cursor()
+            cur.row_factory = None
+            rows = cur.execute(
                 """
-                SELECT * FROM cards
-                WHERE unlock_after_card_id IS NULL
-                ORDER BY card_id ASC
+                SELECT technical_domains_json, COUNT(*)
+                FROM cards
+                WHERE +unlock_after_card_id IS NULL AND is_technical = 1
+                GROUP BY technical_domains_json
                 """
             ).fetchall()
-            return [_row_to_card(r) for r in rows]
+
+        counts: dict[str, int] = {}
+        for raw_json, cnt in rows:
+            n = int(cnt)
+            for dom_id in _parse_json_tuple(raw_json):
+                counts[dom_id] = counts.get(dom_id, 0) + n
+
+        if self.read_only:
+            with self._lock:
+                self._tech_domain_counts_cache = dict(counts)
+                self._tech_domain_counts_checked = True
+        return counts
 
     def get_unlockable_cards(self, unlocked_parent_card_ids: Iterable[str]) -> list[CardRecord]:
         """Return secondary-cluster cards whose prerequisite card is in unlocked_parent_card_ids."""
@@ -485,9 +622,17 @@ class CatalogDB:
 
     def has_column(self, table: str, column: str) -> bool:
         """Check whether a column exists on an existing catalog SQLite table."""
+        cache_key = (table, column)
+        if self.read_only and cache_key in self._column_cache:
+            return self._column_cache[cache_key]
         with self._lock:
+            if self.read_only and cache_key in self._column_cache:
+                return self._column_cache[cache_key]
             rows = self.conn.execute(f"PRAGMA table_info({table})").fetchall()
-            return any(r["name"] == column for r in rows)
+            exists = any(r["name"] == column for r in rows)
+            if self.read_only:
+                self._column_cache[cache_key] = exists
+            return exists
 
     def get_cards_by_topic(self, topic: str) -> list[CardRecord]:
         with self._lock:

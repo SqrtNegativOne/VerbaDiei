@@ -213,9 +213,10 @@ After placement finishes, every new card's **first-ever study review** (`context
 ### 4.1 Append-Only Replay & Placement Carryover
 [`replay_all_cards`](backend/verbadiei/engine/fsrs_replay.py) reconstructs every card's `CardFSRSState` (`status`, `due`, `stability`, `difficulty`, `reps`, `lapses`) from `review_log` using `Scheduler(desired_retention=R_target, enable_fuzzing=False)` and deterministic 63-bit card IDs derived via BLAKE2b:
 
-- **Placement Carryover Rule:**
-  - During `context == "placement"`, rating `good` or `easy` records the card as `status = "placement_known"` (`fsrs_card = None`, `due = None`) — excluded from due queues and new-card selection, while still counting as a known parent for unlocking secondary clusters.
-  - Rating `again` or `hard` during placement immediately instantiates an FSRS `Card` and replays the review so missed placement words enter active learning right away.
+- **Placement Isolation Rule:**
+  - Placement responses (`context == "placement"`) calibrate $\theta$ only and never create or mutate FSRS schedules.
+  - Rating `good` or `easy` on an unstudied card during placement records `status = "placement_known"` (`fsrs_card = None`, `due = None`) — excluded from due queues and new-card selection, while still counting as a known parent for unlocking secondary clusters.
+  - Rating `again` or `hard` during placement is **not** scheduled by FSRS (`replay_single_card` returns `None`), so rare/extreme placement probe words are never forced into the user's learning queue; they remain naturally eligible later only if they belong at the user's vocabulary frontier.
 - **Study Reviews:** Every review with `context == "study"` is replayed into FSRS-6 with UTC-normalized timestamps.
 
 ### 4.2 Interval Previews & Grading Modes

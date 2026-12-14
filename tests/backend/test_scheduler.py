@@ -197,12 +197,11 @@ class TestPlacementFlow:
                     now=now,
                 )
                 assert res.kind == "card"
+                assert res.next_due is None
                 if rating == "again":
                     missed_cards.append(nxt.card.card_id)
-                    assert res.next_due is not None
                 else:
                     known_cards.append(nxt.card.card_id)
-                    assert res.next_due is None
                 real_seen += 1
             now += timedelta(seconds=5)
 
@@ -214,14 +213,17 @@ class TestPlacementFlow:
         assert missed_cards, "Simulated learner should miss at least one rare word"
         assert known_cards, "Simulated learner should pass at least one common word"
 
-        # Advance 2 minutes so placement-missed cards (1m learning step) are due
-        study_now = now + timedelta(minutes=2)
+        # Placement misses are NOT scheduled by FSRS: next study card is a brand-new
+        # general frontier card rather than a forced due review from placement.
+        study_now = now + timedelta(minutes=5)
+        for missed_id in missed_cards:
+            assert replay_single_card(missed_id, user_db.get_reviews_for_card(missed_id)) is None
         nxt = engine.get_next_card(now=study_now)
         assert nxt.status == "card"
         assert nxt.context == "study"
-        assert nxt.is_new is False
+        assert nxt.is_new is True
         assert nxt.card is not None
-        assert nxt.card.card_id in missed_cards
+        assert nxt.card.card_id not in known_cards
 
         # Placement-known cards must not be scheduled as due or offered as new cards
         for known_id in known_cards:

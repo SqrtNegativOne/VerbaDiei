@@ -138,6 +138,8 @@ class _CatalogLemmaIndex:
     """Cached deduplicated primary non-imputed lemma prevalence vector for fast vocab sizing."""
 
     lemma_zs: np.ndarray
+    z_min: float
+    z_max: float
     card_id_to_lemma_idx: dict[str, int]
     n_lemmas: int
 
@@ -146,6 +148,7 @@ _LEMMA_INDEX_LOCK = threading.Lock()
 _LEMMA_INDEX_CACHE: weakref.WeakKeyDictionary[CatalogDB, _CatalogLemmaIndex] = (
     weakref.WeakKeyDictionary()
 )
+_VOCAB_INTERP_POINTS = 1024
 
 
 def _get_catalog_lemma_index(catalog_db: CatalogDB) -> _CatalogLemmaIndex:
@@ -156,8 +159,10 @@ def _get_catalog_lemma_index(catalog_db: CatalogDB) -> _CatalogLemmaIndex:
 
     has_imputed = catalog_db.has_column("cards", "is_imputed")
     with catalog_db._lock:
+        cur = catalog_db.conn.cursor()
+        cur.row_factory = None
         if has_imputed:
-            rows = catalog_db.conn.execute(
+            rows = cur.execute(
                 """
                 SELECT card_id, lemma, prevalence_z
                 FROM cards
@@ -165,7 +170,7 @@ def _get_catalog_lemma_index(catalog_db: CatalogDB) -> _CatalogLemmaIndex:
                 """
             ).fetchall()
             if not rows:
-                rows = catalog_db.conn.execute(
+                rows = cur.execute(
                     """
                     SELECT card_id, lemma, prevalence_z
                     FROM cards
@@ -173,7 +178,7 @@ def _get_catalog_lemma_index(catalog_db: CatalogDB) -> _CatalogLemmaIndex:
                     """
                 ).fetchall()
         else:
-            rows = catalog_db.conn.execute(
+            rows = cur.execute(
                 """
                 SELECT card_id, lemma, prevalence_z
                 FROM cards
@@ -182,15 +187,17 @@ def _get_catalog_lemma_index(catalog_db: CatalogDB) -> _CatalogLemmaIndex:
             ).fetchall()
 
     lemma_max_z: dict[str, float] = {}
-    lemma_cards: dict[str, list[str]] = defaultdict(list)
-    for row in rows:
-        lem = str(row["lemma"])
-        z = float(row["prevalence_z"])
-        cid = str(row["card_id"])
+    lemma_cards: dict[str, list[str]] = {}
+    for cid, lem, z_val in rows:
+        z = float(z_val)
         prev = lemma_max_z.get(lem)
         if prev is None or z > prev:
             lemma_max_z[lem] = z
-        lemma_cards[lem].append(cid)
+        lst = lemma_cards.get(lem)
+        if lst is None:
+            lemma_cards[lem] = [cid]
+        else:
+            lst.append(cid)
 
     lemmas_sorted = sorted(lemma_max_z.keys())
     lemma_zs = np.fromiter(
@@ -198,6 +205,8 @@ def _get_catalog_lemma_index(catalog_db: CatalogDB) -> _CatalogLemmaIndex:
         dtype=np.float64,
         count=len(lemmas_sorted),
     )
+    z_min = float(lemma_zs.min()) if lemma_zs.size > 0 else 0.0
+    z_max = float(lemma_zs.max()) if lemma_zs.size > 0 else 0.0
     card_id_to_lemma_idx: dict[str, int] = {}
     for idx, lem in enumerate(lemmas_sorted):
         for cid in lemma_cards[lem]:
@@ -205,6 +214,8 @@ def _get_catalog_lemma_index(catalog_db: CatalogDB) -> _CatalogLemmaIndex:
 
     index = _CatalogLemmaIndex(
         lemma_zs=lemma_zs,
+        z_min=z_min,
+        z_max=z_max,
         card_id_to_lemma_idx=card_id_to_lemma_idx,
         n_lemmas=len(lemmas_sorted),
     )
@@ -246,7 +257,14 @@ def _estimate_vocab_size(
     if lemma_index.n_lemmas == 0:
         return 0
 
-    probs = expected_p_know_batch(irt_state, lemma_index.lemma_zs, irt_config)
+    if lemma_index.n_lemmas > _VOCAB_INTERP_POINTS and lemma_index.z_max > lemma_index.z_min:
+        z_grid = np.linspace(
+            lemma_index.z_min, lemma_index.z_max, _VOCAB_INTERP_POINTS, dtype=np.float64
+        )
+        p_grid = expected_p_know_batch(irt_state, z_grid, irt_config)
+        probs = np.interp(lemma_index.lemma_zs, z_grid, p_grid)
+    else:
+        probs = expected_p_know_batch(irt_state, lemma_index.lemma_zs, irt_config)
 
     if fsrs_states:
         studied_best: dict[int, float] = {}
@@ -474,6 +492,7 @@ def compute_session_summary(
     )
 
     first_review_id_by_card: dict[str, int] = {}
+    first_study_review_id_by_card: dict[str, int] = {}
     review_dates: dict[int, date] = {}
     study_dates: set[date] = set()
     today_study_reviews: list[ReviewLogEntry] = []
@@ -483,13 +502,14 @@ def compute_session_summary(
         d = normalize_utc(rev.reviewed_at).date()
         review_dates[rev.id] = d
         if rev.context == "study":
+            first_study_review_id_by_card.setdefault(rev.card_id, rev.id)
             study_dates.add(d)
             if d == today:
                 today_study_reviews.append(rev)
 
     today_reviews = len(today_study_reviews)
     today_new_words = sum(
-        1 for r in today_study_reviews if r.id == first_review_id_by_card[r.card_id]
+        1 for r in today_study_reviews if r.id == first_study_review_id_by_card[r.card_id]
     )
     today_passed = sum(1 for r in today_study_reviews if r.rating != "again")
     today_accuracy = round(today_passed / today_reviews, 4) if today_reviews > 0 else 0.0
@@ -679,7 +699,7 @@ def compute_session_summary(
             ]
             day_rev_count = len(day_study)
             day_new_count = sum(
-                1 for r in day_study if r.id == first_review_id_by_card[r.card_id]
+                1 for r in day_study if r.id == first_study_review_id_by_card[r.card_id]
             )
             day_passed = sum(1 for r in day_study if r.rating != "again")
             day_acc = round(day_passed / day_rev_count, 4) if day_rev_count > 0 else 0.0

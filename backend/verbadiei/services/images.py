@@ -1,145 +1,68 @@
-"""On-demand background image fetcher and local disk cache (SPEC.md §7.3).
+"""On-demand background image fetcher and local disk cache.
 
 Fetches candidate thumbnails from Wikimedia Commons (default, zero API key) and
 optionally Pexels / Unsplash when API keys are configured in AppConfig / `.env`.
 Caches thumbnails and metadata locally under `config.image_cache_dir`, supports
 per-card concurrency deduplication, TTL negative caching, and graceful offline
 degradation.
+
+In normal operation (no injected mock `http_client`), remote network calls,
+SSL/TLS handshakes, image downloads, and disk cache writes are executed inside a
+dedicated worker subprocess pool (`image_worker`) so FastAPI's event loop and
+Python GIL remain completely responsive.
 """
 
 from __future__ import annotations
 
 import asyncio
-import html
-import json
-import mimetypes
-import re
 from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
+import json
+import mimetypes
+import multiprocessing
 from pathlib import Path
+import threading
 from typing import Any
-from urllib.parse import quote, urlparse
 
 import httpx
 
 from verbadiei.config import AppConfig
 from verbadiei.db.catalog_schema import CatalogDB
-
-WIKIMEDIA_API_URL = "https://commons.wikimedia.org/w/api.php"
-PEXELS_API_URL = "https://api.pexels.com/v1/search"
-UNSPLASH_API_URL = "https://api.unsplash.com/search/photos"
-USER_AGENT = "VerbaDiei/0.1 (https://github.com/arkm/VerbaDiei)"
-
-ALLOWED_IMAGE_MIMES: frozenset[str] = frozenset(
-    {"image/jpeg", "image/png", "image/webp"}
-)
-_MIME_TO_EXT: dict[str, str] = {
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-}
-_MAX_IMAGE_BYTES = 5 * 1024 * 1024
-
-_UNSAFE_PATH_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
-_WORD_RE = re.compile(r"[A-Za-z]{4,}")
-
-_SKIP_FILENAME_RE = re.compile(
-    r"(\.(svg|tiff?|pdf|djvu|og[gv]|webm|gif|xcf|wav|flac|mp3|midi?)$|"
-    r"(^|[\s_\-.])(icon|logo|flag|emblem|symbol|diagram|chart|map|locator|"
-    r"coat[_\s]of[_\s]arms|wiktionary|wikipedia|wikibooks|commons-logo|"
-    r"blank|placeholder|stub|signature|autograph|wordmark)([\s_\-.]|$))",
-    re.IGNORECASE,
+from verbadiei.services.image_worker import (
+    ALLOWED_IMAGE_MIMES,
+    PEXELS_API_URL,
+    UNSPLASH_API_URL,
+    USER_AGENT,
+    WIKIMEDIA_API_URL,
+    _build_image_url,
+    _build_search_queries,
+    _clean_html_text,
+    _extract_wikimedia_attribution,
+    _is_acceptable_wikimedia_file,
+    _normalize_mime,
+    _parse_pexels_photos,
+    _parse_unsplash_results,
+    _parse_wikimedia_pages,
+    _safe_cache_dirname,
+    _utc_now,
+    _validate_download_response,
+    _write_cache_files,
+    fetch_and_persist_card_images_worker,
 )
 
-_GLOSS_STOPWORDS: frozenset[str] = frozenset(
-    {
-        "about",
-        "above",
-        "action",
-        "after",
-        "against",
-        "also",
-        "another",
-        "around",
-        "because",
-        "become",
-        "before",
-        "being",
-        "between",
-        "cause",
-        "characterized",
-        "condition",
-        "concerning",
-        "denoting",
-        "derived",
-        "designed",
-        "during",
-        "especially",
-        "form",
-        "from",
-        "general",
-        "given",
-        "having",
-        "into",
-        "lack",
-        "lacking",
-        "large",
-        "like",
-        "made",
-        "make",
-        "making",
-        "manner",
-        "more",
-        "most",
-        "much",
-        "often",
-        "only",
-        "other",
-        "over",
-        "particular",
-        "person",
-        "quality",
-        "rather",
-        "relating",
-        "showing",
-        "small",
-        "some",
-        "someone",
-        "something",
-        "state",
-        "such",
-        "tending",
-        "than",
-        "that",
-        "their",
-        "them",
-        "then",
-        "there",
-        "these",
-        "they",
-        "thing",
-        "things",
-        "this",
-        "those",
-        "through",
-        "toward",
-        "towards",
-        "under",
-        "used",
-        "using",
-        "usually",
-        "very",
-        "what",
-        "when",
-        "where",
-        "which",
-        "while",
-        "with",
-        "without",
-    }
-)
+__all__ = [
+    "ALLOWED_IMAGE_MIMES",
+    "CachedImageInfo",
+    "ImageService",
+    "PEXELS_API_URL",
+    "UNSPLASH_API_URL",
+    "USER_AGENT",
+    "WIKIMEDIA_API_URL",
+]
 
 
 @dataclass(frozen=True)
@@ -152,85 +75,6 @@ class CachedImageInfo:
     media_type: str
     source: str
     attribution: str
-
-
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _normalize_mime(raw_mime: str | None) -> str | None:
-    if not raw_mime:
-        return None
-    mime = raw_mime.split(";", 1)[0].strip().lower()
-    if mime == "image/jpg":
-        mime = "image/jpeg"
-    return mime if mime in ALLOWED_IMAGE_MIMES else None
-
-
-def _clean_html_text(value: Any) -> str:
-    if not isinstance(value, str):
-        return ""
-    stripped = _HTML_TAG_RE.sub(" ", value)
-    unescaped = html.unescape(stripped)
-    return " ".join(unescaped.split()).strip()
-
-
-def _safe_cache_dirname(card_id: str) -> str:
-    cleaned = _UNSAFE_PATH_CHARS.sub("_", card_id).strip(". ")
-    if not cleaned or ".." in cleaned:
-        raise ValueError(f"Invalid card_id for cache path: {card_id!r}")
-    return cleaned
-
-
-def _build_image_url(card_id: str, index: int) -> str:
-    return f"/api/images/{quote(card_id, safe='')}/{index}"
-
-
-def _build_search_queries(lemma: str, pos: str, gloss: str) -> list[str]:
-    """Build primary (gloss-guided) and fallback (bare lemma) search queries."""
-    base = lemma.strip()
-    if not base:
-        return []
-    base_lower = base.lower()
-
-    hints: list[str] = []
-    for match in _WORD_RE.finditer(gloss or ""):
-        word = match.group(0).lower()
-        if word == base_lower or word in _GLOSS_STOPWORDS or word in hints:
-            continue
-        hints.append(word)
-        if len(hints) >= 2:
-            break
-
-    queries: list[str] = []
-    if hints:
-        queries.append(f"{base} {' '.join(hints)}")
-    queries.append(base)
-    return queries
-
-
-def _is_acceptable_wikimedia_file(title: str, url: str) -> bool:
-    clean_title = title.removeprefix("File:").removeprefix("file:")
-    if _SKIP_FILENAME_RE.search(clean_title):
-        return False
-    url_path = urlparse(url).path
-    if _SKIP_FILENAME_RE.search(Path(url_path).name):
-        return False
-    return True
-
-
-def _extract_wikimedia_attribution(extmetadata: Any) -> str:
-    if not isinstance(extmetadata, dict):
-        return "Wikimedia Commons"
-    artist = _clean_html_text((extmetadata.get("Artist") or {}).get("value"))
-    lic = _clean_html_text((extmetadata.get("LicenseShortName") or {}).get("value"))
-    if artist and lic:
-        return f"{artist} ({lic})"
-    if artist:
-        return artist
-    if lic:
-        return f"Wikimedia Commons ({lic})"
-    return "Wikimedia Commons"
 
 
 class ImageService:
@@ -247,6 +91,8 @@ class ImageService:
         empty_cache_ttl_seconds: float = 86400.0,
         error_cache_ttl_seconds: float = 600.0,
         min_concreteness: float | None = None,
+        use_process_pool: bool = True,
+        max_workers: int = 2,
     ) -> None:
         self.catalog_db = catalog_db
         self.config = config
@@ -260,7 +106,45 @@ class ImageService:
             if min_concreteness is not None
             else config.image_min_concreteness
         )
+        self.use_process_pool = bool(use_process_pool)
+        self._max_workers = max(1, int(max_workers))
+        self._pool: ProcessPoolExecutor | None = None
+        self._pool_lock = threading.Lock()
+        self._closed = False
         self._locks: dict[str, asyncio.Lock] = {}
+
+    def _get_process_pool(self) -> ProcessPoolExecutor:
+        with self._pool_lock:
+            if self._closed:
+                raise RuntimeError("ImageService has been closed")
+            if self._pool is None:
+                ctx = multiprocessing.get_context("spawn")
+                self._pool = ProcessPoolExecutor(
+                    max_workers=self._max_workers,
+                    mp_context=ctx,
+                )
+            return self._pool
+
+    def _reset_broken_pool(self, broken: ProcessPoolExecutor) -> None:
+        with self._pool_lock:
+            if self._pool is broken:
+                self._pool = None
+        try:
+            broken.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
+
+    def close(self, *, wait: bool = False) -> None:
+        """Shut down the background image worker subprocess pool cleanly."""
+        with self._pool_lock:
+            self._closed = True
+            pool = self._pool
+            self._pool = None
+        if pool is not None:
+            try:
+                pool.shutdown(wait=wait, cancel_futures=True)
+            except Exception:
+                pass
 
     def _user_agent(self) -> str:
         return self.config.image_user_agent or USER_AGENT
@@ -364,7 +248,30 @@ class ImageService:
         results.sort(key=lambda info: info.index)
         return results
 
-    # -- Remote providers ----------------------------------------------------
+    def _lookup_card_fetch_spec(
+        self, card_id: str
+    ) -> tuple[str, str, str, Path] | None:
+        """Synchronous catalog + concreteness lookup (run in worker thread)."""
+        card = self.catalog_db.get_card(card_id)
+        if card is None:
+            return None
+
+        # Skip abstract words when Brysbaert concreteness rating is known and low
+        if (
+            card.concreteness is not None
+            and card.concreteness < self.min_concreteness
+        ):
+            return None
+
+        senses = self.catalog_db.get_senses(card_id)
+        primary_gloss = senses[0].gloss if senses else ""
+        try:
+            cache_dir = self.card_cache_dir(card_id)
+        except ValueError:
+            return None
+        return (card.lemma, card.pos, primary_gloss, cache_dir)
+
+    # -- Async in-process providers (used with injected mock http_client) ----
 
     async def _query_wikimedia_once(
         self,
@@ -394,52 +301,7 @@ class ImageService:
         except (httpx.HTTPError, ValueError):
             return ([], True)
 
-        pages_dict = (data.get("query") or {}).get("pages") or {}
-        if not isinstance(pages_dict, dict):
-            return ([], False)
-
-        sorted_pages = sorted(
-            pages_dict.values(),
-            key=lambda p: int(p.get("index", 9999)) if isinstance(p, dict) else 9999,
-        )
-
-        candidates: list[dict[str, Any]] = []
-        for page in sorted_pages:
-            if not isinstance(page, dict):
-                continue
-            title = str(page.get("title") or "")
-            imageinfo_list = page.get("imageinfo")
-            if not isinstance(imageinfo_list, list) or not imageinfo_list:
-                continue
-            info = imageinfo_list[0]
-            if not isinstance(info, dict):
-                continue
-
-            mime = _normalize_mime(info.get("mime"))
-            if mime is None:
-                continue
-
-            url = str(info.get("thumburl") or info.get("url") or "").strip()
-            if not url or not _is_acceptable_wikimedia_file(title, url):
-                continue
-
-            candidates.append(
-                {
-                    "url": url,
-                    "media_type": mime,
-                    "source": "wikimedia",
-                    "attribution": _extract_wikimedia_attribution(
-                        info.get("extmetadata")
-                    ),
-                    "source_url": str(
-                        info.get("descriptionurl") or info.get("url") or ""
-                    ),
-                }
-            )
-            if len(candidates) >= limit:
-                break
-
-        return (candidates, False)
+        return (_parse_wikimedia_pages(data, limit), False)
 
     async def _search_wikimedia(
         self,
@@ -498,39 +360,7 @@ class ImageService:
         except (httpx.HTTPError, ValueError):
             return ([], True)
 
-        photos = data.get("photos")
-        if not isinstance(photos, list):
-            return ([], False)
-
-        candidates: list[dict[str, Any]] = []
-        for photo in photos:
-            if not isinstance(photo, dict):
-                continue
-            src = photo.get("src") or {}
-            if not isinstance(src, dict):
-                continue
-            url = str(
-                src.get("medium") or src.get("large") or src.get("original") or ""
-            ).strip()
-            if not url:
-                continue
-            photographer = str(photo.get("photographer") or "").strip()
-            attribution = (
-                f"Photo by {photographer} on Pexels" if photographer else "Pexels"
-            )
-            candidates.append(
-                {
-                    "url": url,
-                    "media_type": "image/jpeg",
-                    "source": "pexels",
-                    "attribution": attribution,
-                    "source_url": str(photo.get("url") or ""),
-                }
-            )
-            if len(candidates) >= limit:
-                break
-
-        return (candidates, False)
+        return (_parse_pexels_photos(data, limit), False)
 
     async def _search_unsplash(
         self,
@@ -560,40 +390,7 @@ class ImageService:
         except (httpx.HTTPError, ValueError):
             return ([], True)
 
-        results = data.get("results")
-        if not isinstance(results, list):
-            return ([], False)
-
-        candidates: list[dict[str, Any]] = []
-        for photo in results:
-            if not isinstance(photo, dict):
-                continue
-            urls = photo.get("urls") or {}
-            if not isinstance(urls, dict):
-                continue
-            url = str(urls.get("small") or urls.get("regular") or "").strip()
-            if not url:
-                continue
-            user = photo.get("user") or {}
-            name = str(user.get("name") or "").strip() if isinstance(user, dict) else ""
-            attribution = f"Photo by {name} on Unsplash" if name else "Unsplash"
-            links = photo.get("links") or {}
-            source_url = (
-                str(links.get("html") or "") if isinstance(links, dict) else ""
-            )
-            candidates.append(
-                {
-                    "url": url,
-                    "media_type": "image/jpeg",
-                    "source": "unsplash",
-                    "attribution": attribution,
-                    "source_url": source_url,
-                }
-            )
-            if len(candidates) >= limit:
-                break
-
-        return (candidates, False)
+        return (_parse_unsplash_results(data, limit), False)
 
     async def _fetch_candidates_with_client(
         self,
@@ -680,26 +477,11 @@ class ImageService:
         except httpx.HTTPError:
             return None
 
-        raw_ct = resp.headers.get("content-type")
-        if raw_ct:
-            ct_clean = raw_ct.split(";", 1)[0].strip().lower()
-            if ct_clean == "image/jpg":
-                ct_clean = "image/jpeg"
-            if ct_clean not in ALLOWED_IMAGE_MIMES:
-                # Reject HTML error pages, SVGs, or other non-raster payloads
-                if ct_clean != "application/octet-stream":
-                    return None
-                media_type = _normalize_mime(candidate.get("media_type")) or "image/jpeg"
-            else:
-                media_type = ct_clean
-        else:
-            media_type = _normalize_mime(candidate.get("media_type")) or "image/jpeg"
-
-        content = resp.content
-        if not content or len(content) > _MAX_IMAGE_BYTES:
-            return None
-
-        return (content, media_type, candidate)
+        return _validate_download_response(
+            resp.content,
+            resp.headers.get("content-type"),
+            candidate,
+        )
 
     async def _download_and_persist(
         self,
@@ -710,8 +492,6 @@ class ImageService:
         client: httpx.AsyncClient,
     ) -> None:
         cache_dir = self.card_cache_dir(card_id)
-        cache_dir.mkdir(parents=True, exist_ok=True)
-
         downloaded: list[tuple[bytes, str, dict[str, Any]]] = []
         download_had_error = False
 
@@ -727,53 +507,44 @@ class ImageService:
                 else:
                     downloaded.append(res)
 
-        # Clean old cached image files before writing fresh ones
-        for existing in cache_dir.iterdir():
-            if existing.is_file() and existing.name != "metadata.json":
-                try:
-                    existing.unlink()
-                except OSError:
-                    pass
+        await asyncio.to_thread(
+            _write_cache_files,
+            cache_dir,
+            card_id,
+            downloaded,
+            had_error=had_error,
+            download_had_error=download_had_error,
+        )
 
-        image_entries: list[dict[str, Any]] = []
-        for idx, (content, media_type, cand) in enumerate(downloaded):
-            ext = _MIME_TO_EXT.get(media_type, ".jpg")
-            filename = f"{idx}{ext}"
-            try:
-                (cache_dir / filename).write_bytes(content)
-            except OSError:
-                continue
-            image_entries.append(
-                {
-                    "index": idx,
-                    "filename": filename,
-                    "media_type": media_type,
-                    "source": str(cand.get("source") or "wikimedia"),
-                    "attribution": str(cand.get("attribution") or ""),
-                    "source_url": str(cand.get("source_url") or ""),
-                }
-            )
-
-        if image_entries:
-            status = "ok"
-        elif had_error or download_had_error:
-            status = "error"
-        else:
-            status = "empty"
-
-        metadata = {
-            "card_id": card_id,
-            "fetched_at": _utc_now().isoformat(),
-            "status": status,
-            "images": image_entries,
-        }
+    async def _fetch_in_worker_process(
+        self,
+        *,
+        card_id: str,
+        lemma: str,
+        pos: str,
+        gloss: str,
+        cache_dir: Path,
+    ) -> None:
+        """Execute remote search + thumbnail download + disk cache write in a child process."""
+        pool = self._get_process_pool()
+        loop = asyncio.get_running_loop()
+        worker_call = partial(
+            fetch_and_persist_card_images_worker,
+            card_id=card_id,
+            lemma=lemma,
+            pos=pos,
+            gloss=gloss,
+            cache_dir=str(cache_dir),
+            user_agent=self._user_agent(),
+            pexels_api_key=self.config.pexels_api_key,
+            unsplash_access_key=self.config.unsplash_access_key,
+            max_images=self.max_images,
+            request_timeout=self.request_timeout,
+        )
         try:
-            (cache_dir / "metadata.json").write_text(
-                json.dumps(metadata, indent=2),
-                encoding="utf-8",
-            )
-        except OSError:
-            pass
+            await loop.run_in_executor(pool, worker_call)
+        except BrokenProcessPool:
+            self._reset_broken_pool(pool)
 
     async def get_or_fetch_images(
         self,
@@ -786,44 +557,43 @@ class ImageService:
         Never raises network or I/O errors; gracefully falls back to `[]`.
         """
         if not force_refresh:
-            cached = self.get_cached_images(card_id)
+            cached = await asyncio.to_thread(self.get_cached_images, card_id)
             if cached:
                 return cached
-            if self._is_negative_cache_fresh(card_id):
+            if await asyncio.to_thread(self._is_negative_cache_fresh, card_id):
                 return []
 
         async with self._get_lock(card_id):
             if not force_refresh:
-                cached = self.get_cached_images(card_id)
+                cached = await asyncio.to_thread(self.get_cached_images, card_id)
                 if cached:
                     return cached
-                if self._is_negative_cache_fresh(card_id):
+                if await asyncio.to_thread(self._is_negative_cache_fresh, card_id):
                     return []
 
-            card = self.catalog_db.get_card(card_id)
-            if card is None:
+            spec = await asyncio.to_thread(self._lookup_card_fetch_spec, card_id)
+            if spec is None:
                 return []
-
-            # Skip abstract words when Brysbaert concreteness rating is known and low
-            if (
-                card.concreteness is not None
-                and card.concreteness < self.min_concreteness
-            ):
-                return []
-
-            senses = self.catalog_db.get_senses(card_id)
-            primary_gloss = senses[0].gloss if senses else ""
+            lemma, pos, primary_gloss, cache_dir = spec
 
             try:
                 if self._http_client is not None:
                     candidates, had_error = await self._fetch_candidates_with_client(
-                        self._http_client, card.lemma, card.pos, primary_gloss
+                        self._http_client, lemma, pos, primary_gloss
                     )
                     await self._download_and_persist(
                         card_id,
                         candidates,
                         had_error=had_error,
                         client=self._http_client,
+                    )
+                elif self.use_process_pool:
+                    await self._fetch_in_worker_process(
+                        card_id=card_id,
+                        lemma=lemma,
+                        pos=pos,
+                        gloss=primary_gloss,
+                        cache_dir=cache_dir,
                     )
                 else:
                     async with httpx.AsyncClient(
@@ -832,7 +602,7 @@ class ImageService:
                     ) as client:
                         candidates, had_error = (
                             await self._fetch_candidates_with_client(
-                                client, card.lemma, card.pos, primary_gloss
+                                client, lemma, pos, primary_gloss
                             )
                         )
                         await self._download_and_persist(
@@ -844,7 +614,7 @@ class ImageService:
             except Exception:
                 return []
 
-            return self.get_cached_images(card_id)
+            return await asyncio.to_thread(self.get_cached_images, card_id)
 
     def get_image_file(self, card_id: str, index: int) -> tuple[Path, str] | None:
         """Return `(path, media_type)` for a cached thumbnail index, or None."""

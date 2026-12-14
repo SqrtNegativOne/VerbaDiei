@@ -1,9 +1,16 @@
-import { useMemo, useState } from "react";
-import type { CardOut, SenseOut } from "../types/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lookupGlossWords } from "../api/client";
+import type { CardOut, LookupWordOut, SenseOut } from "../types/api";
+import { GlossText } from "./GlossText";
+import {
+  WordLookupPopover,
+  type PopoverStackItem,
+} from "./WordLookupPopover";
 
 interface CardBackProps {
   card: CardOut;
-  imageUrls: string[];
+  isFlipped: boolean;
+  isDragging?: boolean;
 }
 
 interface SenseGroup {
@@ -12,7 +19,16 @@ interface SenseGroup {
   items: SenseOut[];
 }
 
+interface ActivePopoverState {
+  rootSurface: string;
+  anchorRect: DOMRect;
+  stack: PopoverStackItem[];
+}
+
 const DEFAULT_EXPANDED_SENSES = 4;
+const HOVER_DWELL_MS = 260;
+const HOVER_SWITCH_MS = 110;
+const LEAVE_GRACE_MS = 180;
 
 function groupSenses(senses: SenseOut[]): SenseGroup[] {
   const sorted = [...senses].sort((a, b) => a.sense_order - b.sense_order);
@@ -42,17 +58,66 @@ function groupSenses(senses: SenseOut[]): SenseGroup[] {
   return groups;
 }
 
-export function CardBack({ card, imageUrls }: CardBackProps) {
+export function CardBack({
+  card,
+  isFlipped,
+  isDragging = false,
+}: CardBackProps) {
   const [expanded, setExpanded] = useState(false);
-  const [loadedUrls, setLoadedUrls] = useState<Record<string, boolean>>({});
-  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+  const [lookupMap, setLookupMap] = useState<Record<string, LookupWordOut>>({});
+  const [popover, setPopover] = useState<ActivePopoverState | null>(null);
 
-  const visibleImages = useMemo(
-    () => imageUrls.filter((u) => !failedUrls[u]).slice(0, 4),
-    [imageUrls, failedUrls]
-  );
+  const openTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const popoverOpenRef = useRef<boolean>(false);
+  popoverOpenRef.current = popover !== null;
 
-  const anyImageLoaded = visibleImages.some((u) => loadedUrls[u]);
+  const clearTimers = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const closePopover = useCallback(() => {
+    clearTimers();
+    setPopover(null);
+  }, [clearTimers]);
+
+  // Reset expanded state & popover whenever card changes
+  useEffect(() => {
+    setExpanded(false);
+    setLookupMap({});
+    closePopover();
+  }, [card.card_id, closePopover]);
+
+  // Immediately dismiss popover when unflipped or dragging begins
+  useEffect(() => {
+    if (!isFlipped || isDragging) {
+      closePopover();
+    }
+  }, [isFlipped, isDragging, closePopover]);
+
+  // Clean up timers on unmount
+  useEffect(() => clearTimers, [clearTimers]);
+
+  // Dismiss popover on outside click/tap
+  useEffect(() => {
+    if (!popover) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest(".word-lookup-popover")) return;
+      if (target?.closest(".gloss-word")) return;
+      closePopover();
+    };
+    window.addEventListener("pointerdown", handleOutsidePointerDown, true);
+    return () =>
+      window.removeEventListener("pointerdown", handleOutsidePointerDown, true);
+  }, [popover, closePopover]);
 
   const sortedSenses = useMemo(
     () => [...card.senses].sort((a, b) => a.sense_order - b.sense_order),
@@ -67,48 +132,147 @@ export function CardBack({ card, imageUrls }: CardBackProps) {
 
   const groups = useMemo(() => groupSenses(displayedSenses), [displayedSenses]);
 
-  const collageClass =
-    visibleImages.length >= 4
-      ? "count-4"
-      : visibleImages.length === 3
-        ? "count-3"
-        : visibleImages.length === 2
-          ? "count-2"
-          : "count-1";
+  // Collect all visible definition + example strings for backend rarity analysis
+  const visibleTexts = useMemo(() => {
+    const texts: string[] = [];
+    const seen = new Set<string>();
+    for (const sense of displayedSenses) {
+      const parent = sense.parent_gloss?.trim();
+      if (parent && !seen.has(parent)) {
+        seen.add(parent);
+        texts.push(parent);
+      }
+      const gloss = sense.gloss?.trim();
+      if (gloss && !seen.has(gloss)) {
+        seen.add(gloss);
+        texts.push(gloss);
+      }
+      const ex = sense.example_sentence?.trim();
+      if (ex && !seen.has(ex)) {
+        seen.add(ex);
+        texts.push(ex);
+      }
+    }
+    return texts;
+  }, [displayedSenses]);
+
+  // Fetch unique-enough word definitions once the card is flipped
+  useEffect(() => {
+    if (!isFlipped || visibleTexts.length === 0) {
+      return;
+    }
+    const controller = new AbortController();
+    lookupGlossWords(visibleTexts, card.lemma, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setLookupMap(res.words);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: definitions still render cleanly without hover popovers
+      });
+    return () => controller.abort();
+  }, [isFlipped, card.card_id, card.lemma, visibleTexts]);
+
+  const openForElement = useCallback(
+    (surfaceKey: string, entry: LookupWordOut, targetEl: HTMLElement) => {
+      const rect = targetEl.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      setPopover({
+        rootSurface: surfaceKey,
+        anchorRect: rect,
+        stack: [{ surface: surfaceKey, entry }],
+      });
+    },
+    []
+  );
+
+  const handleWordEnter = useCallback(
+    (surfaceKey: string, entry: LookupWordOut, targetEl: HTMLElement) => {
+      if (!isFlipped || isDragging) return;
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      if (openTimerRef.current !== null) {
+        window.clearTimeout(openTimerRef.current);
+        openTimerRef.current = null;
+      }
+
+      const delay = popoverOpenRef.current ? HOVER_SWITCH_MS : HOVER_DWELL_MS;
+      openTimerRef.current = window.setTimeout(() => {
+        openTimerRef.current = null;
+        openForElement(surfaceKey, entry, targetEl);
+      }, delay);
+    },
+    [isFlipped, isDragging, openForElement]
+  );
+
+  const scheduleClose = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setPopover(null);
+    }, LEAVE_GRACE_MS);
+  }, []);
+
+  const handleWordLeave = useCallback(() => {
+    scheduleClose();
+  }, [scheduleClose]);
+
+  const handleWordClick = useCallback(
+    (surfaceKey: string, entry: LookupWordOut, targetEl: HTMLElement) => {
+      if (!isFlipped || isDragging) return;
+      clearTimers();
+      openForElement(surfaceKey, entry, targetEl);
+    },
+    [isFlipped, isDragging, clearTimers, openForElement]
+  );
+
+  const handlePopoverEnter = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const handlePopoverLeave = useCallback(() => {
+    scheduleClose();
+  }, [scheduleClose]);
+
+  const handleDrillWord = useCallback(
+    (surface: string, entry: LookupWordOut) => {
+      setPopover((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          stack: [...prev.stack, { surface, entry }],
+        };
+      });
+    },
+    []
+  );
+
+  const handlePopoverBack = useCallback(() => {
+    setPopover((prev) => {
+      if (!prev || prev.stack.length <= 1) return prev;
+      return {
+        ...prev,
+        stack: prev.stack.slice(0, -1),
+      };
+    });
+  }, []);
+
+  const activeWordKey = popover?.rootSurface ?? null;
 
   return (
     <div className="card-back">
-      {/* Flip-only blurred image collage + calm gradient fallback + dark scrim */}
-      <div className="card-back-bg" aria-hidden="true">
-        {visibleImages.length > 0 && (
-          <div
-            className={`collage-grid ${collageClass} ${anyImageLoaded ? "is-ready" : ""}`}
-          >
-            {visibleImages.map((url) => (
-              <img
-                key={url}
-                src={url}
-                alt=""
-                className="collage-tile"
-                loading="eager"
-                decoding="async"
-                onLoad={() =>
-                  setLoadedUrls((prev) =>
-                    prev[url] ? prev : { ...prev, [url]: true }
-                  )
-                }
-                onError={() =>
-                  setFailedUrls((prev) =>
-                    prev[url] ? prev : { ...prev, [url]: true }
-                  )
-                }
-              />
-            ))}
-          </div>
-        )}
-        <div className="card-back-scrim" />
-      </div>
-
       {/* Dense, crisp dictionary entry */}
       <div className="card-back-content">
         <header className="dict-header">
@@ -143,7 +307,7 @@ export function CardBack({ card, imageUrls }: CardBackProps) {
           )}
         </header>
 
-        <div className="dict-scroll">
+        <div className="dict-scroll" onScroll={closePopover}>
           <ol className="sense-list">
             {groups.map((group, groupIdx) => {
               const isNested =
@@ -167,11 +331,25 @@ export function CardBack({ card, imageUrls }: CardBackProps) {
                             ))}
                           </span>
                         )}
-                        {sense.gloss}
+                        <GlossText
+                          text={sense.gloss}
+                          lookupMap={lookupMap}
+                          activeKey={activeWordKey}
+                          onWordEnter={handleWordEnter}
+                          onWordLeave={handleWordLeave}
+                          onWordClick={handleWordClick}
+                        />
                       </div>
                       {sense.example_sentence && (
                         <blockquote className="sense-example">
-                          {sense.example_sentence}
+                          <GlossText
+                            text={sense.example_sentence}
+                            lookupMap={lookupMap}
+                            activeKey={activeWordKey}
+                            onWordEnter={handleWordEnter}
+                            onWordLeave={handleWordLeave}
+                            onWordClick={handleWordClick}
+                          />
                         </blockquote>
                       )}
                     </div>
@@ -184,7 +362,14 @@ export function CardBack({ card, imageUrls }: CardBackProps) {
                   <div className="sense-item">
                     <span className="sense-num">{groupIdx + 1}.</span>
                     <div className="sense-parent-gloss">
-                      {group.parentGloss}
+                      <GlossText
+                        text={group.parentGloss ?? ""}
+                        lookupMap={lookupMap}
+                        activeKey={activeWordKey}
+                        onWordEnter={handleWordEnter}
+                        onWordLeave={handleWordLeave}
+                        onWordClick={handleWordClick}
+                      />
                     </div>
                   </div>
                   <ul className="subsense-list">
@@ -200,11 +385,25 @@ export function CardBack({ card, imageUrls }: CardBackProps) {
                               ))}
                             </span>
                           )}
-                          {sub.gloss}
+                          <GlossText
+                            text={sub.gloss}
+                            lookupMap={lookupMap}
+                            activeKey={activeWordKey}
+                            onWordEnter={handleWordEnter}
+                            onWordLeave={handleWordLeave}
+                            onWordClick={handleWordClick}
+                          />
                         </div>
                         {sub.example_sentence && (
                           <blockquote className="sense-example">
-                            {sub.example_sentence}
+                            <GlossText
+                              text={sub.example_sentence}
+                              lookupMap={lookupMap}
+                              activeKey={activeWordKey}
+                              onWordEnter={handleWordEnter}
+                              onWordLeave={handleWordLeave}
+                              onWordClick={handleWordClick}
+                            />
                           </blockquote>
                         )}
                       </li>
@@ -231,6 +430,18 @@ export function CardBack({ card, imageUrls }: CardBackProps) {
           )}
         </div>
       </div>
+
+      {popover && isFlipped && !isDragging && (
+        <WordLookupPopover
+          anchorRect={popover.anchorRect}
+          stack={popover.stack}
+          onBack={handlePopoverBack}
+          onDrillWord={handleDrillWord}
+          onPopoverEnter={handlePopoverEnter}
+          onPopoverLeave={handlePopoverLeave}
+          onClose={closePopover}
+        />
+      )}
     </div>
   );
 }

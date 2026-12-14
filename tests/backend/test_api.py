@@ -166,8 +166,8 @@ def test_full_placement_study_budget_undo_and_retake_lifecycle(tmp_path: Path) -
         assert stats["real_seen"] >= 5
         assert len(stats["missed_card_ids"]) >= 1
 
-        # Backdate placement reviews by 5 minutes to simulate a realistic placement
-        # duration so FSRS's 1-minute learning step for missed words is already due.
+        # Backdate placement reviews by 5 minutes to verify placement misses still
+        # do NOT become due FSRS reviews.
         five_min_ago = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
         user_conn = app.state.container.user_db.conn
         user_conn.execute(
@@ -176,7 +176,7 @@ def test_full_placement_study_budget_undo_and_retake_lifecycle(tmp_path: Path) -
         )
         user_conn.commit()
 
-        # Set tight daily budget (new_per_day = 2) to test due reviews first + budget cap
+        # Set tight daily budget (new_per_day = 2) to test new-card study + budget cap
         patch = client.patch(
             "/api/settings",
             json={"budget_mode": "new_per_day", "budget_target": 2},
@@ -184,21 +184,21 @@ def test_full_placement_study_budget_undo_and_retake_lifecycle(tmp_path: Path) -
         assert patch.status_code == 200
         assert patch.json()["budget_target"] == 2
 
-        # Next card in study mode should prioritize due FSRS cards from placement misses
-        missed_set = set(stats["missed_card_ids"])
+        # Next card in study mode should be a brand-new frontier card (placement misses
+        # are never forced into FSRS).
         next_study = client.get("/api/next-card")
         assert next_study.status_code == 200
         study_body = next_study.json()
         assert study_body["context"] == "study"
         assert study_body["status"] == "card"
-        assert study_body["is_new"] is False
-        assert study_body["card"]["card_id"] in missed_set
+        assert study_body["is_new"] is True
+        assert study_body["card"]["card_id"] not in set(stats["known_card_ids"])
         assert set(study_body["interval_previews"].keys()) == {"again", "good"}
 
-        # Grade due reviews and new cards until budget hits done_for_today
+        # Grade new cards until budget hits done_for_today
         new_cards_graded: list[str] = []
         done_seen = False
-        for _ in range(len(missed_set) + 10):
+        for _ in range(10):
             r = client.get("/api/next-card")
             assert r.status_code == 200
             b = r.json()
@@ -762,3 +762,120 @@ def test_level_session_summary_and_post_placement_setup_api(tmp_path: Path) -> N
         # Retake placement resets post_placement_setup_done back to False
         client.post("/api/placement/retake")
         assert client.get("/api/settings").json()["post_placement_setup_done"] is False
+
+
+# ---------------------------------------------------------------------------
+# 7. Clear All User Data & Multi-User Profiles + FastAPI DI
+# ---------------------------------------------------------------------------
+
+
+def test_clear_all_user_data_resets_profile_cleanly(tmp_path: Path) -> None:
+    cfg = _make_test_config(tmp_path)
+    app = create_app(cfg)
+
+    with TestClient(app) as client:
+        client.patch(
+            "/api/settings",
+            json={"grading_mode": "4btn", "budget_target": 42, "placement_pseudowords": False},
+        )
+        client.post("/api/placement/prior", json={"theta_guess": -0.5})
+        nc = client.get("/api/next-card").json()
+        client.post(
+            "/api/grade",
+            json={"kind": "card", "card_id": nc["card"]["card_id"], "rating": "good"},
+        )
+        assert len(app.state.container.user_db.get_all_reviews()) == 1
+
+        res = client.post("/api/user-data/clear")
+        assert res.status_code == 200
+        assert res.json() == {"ok": True}
+
+        assert app.state.container.user_db.get_all_reviews() == []
+        settings_after = client.get("/api/settings").json()
+        assert settings_after["grading_mode"] == "2btn"
+        assert settings_after["budget_target"] == 15
+        nc_after = client.get("/api/next-card").json()
+        assert nc_after["context"] == "placement"
+        assert nc_after["placement_progress"]["needs_prior_setup"] is True
+
+
+def test_multi_user_profiles_isolation_and_crud(tmp_path: Path) -> None:
+    cfg = _make_test_config(tmp_path)
+    app = create_app(cfg)
+
+    with TestClient(app) as client:
+        # Initially only the built-in default profile exists
+        initial = client.get("/api/profiles")
+        assert initial.status_code == 200
+        data = initial.json()
+        assert data["default_profile_id"] == "default"
+        assert len(data["profiles"]) == 1
+        assert data["profiles"][0]["profile_id"] == "default"
+
+        # Cannot delete the only remaining profile
+        assert client.delete("/api/profiles/default").status_code == 400
+
+        # Create a second profile
+        created = client.post("/api/profiles", json={"name": "Alice"})
+        assert created.status_code == 200
+        alice = created.json()
+        assert alice["profile_id"] == "alice"
+        assert alice["name"] == "Alice"
+        assert alice["review_count"] == 0
+
+        # Mutate Alice's settings & log a review using X-Profile-Id header
+        alice_hdr = {"X-Profile-Id": alice["profile_id"]}
+        assert (
+            client.patch(
+                "/api/settings",
+                headers=alice_hdr,
+                json={"grading_mode": "4btn", "budget_target": 33},
+            ).status_code
+            == 200
+        )
+        alice_nc = client.get("/api/next-card", headers=alice_hdr).json()
+        assert (
+            client.post(
+                "/api/grade",
+                headers=alice_hdr,
+                json={
+                    "kind": "card",
+                    "card_id": alice_nc["card"]["card_id"],
+                    "rating": "good",
+                },
+            ).status_code
+            == 200
+        )
+
+        # Default profile must remain completely unaffected!
+        default_settings = client.get("/api/settings").json()
+        assert default_settings["grading_mode"] == "2btn"
+        assert default_settings["budget_target"] == 15
+        assert app.state.container.user_db.get_all_reviews() == []
+
+        # Query-param ?profile=alice also resolves via DI
+        alice_via_query = client.get("/api/settings?profile=alice").json()
+        assert alice_via_query["grading_mode"] == "4btn"
+        assert alice_via_query["budget_target"] == 33
+
+        # Unknown profile -> 404
+        assert (
+            client.get("/api/settings", headers={"X-Profile-Id": "ghost"}).status_code
+            == 404
+        )
+
+        # Rename Alice
+        renamed = client.patch("/api/profiles/alice", json={"name": "Alice W."})
+        assert renamed.status_code == 200
+        assert renamed.json()["name"] == "Alice W."
+        assert renamed.json()["review_count"] == 1
+
+        # Clear Alice's user data without affecting default
+        assert client.post("/api/user-data/clear", headers=alice_hdr).status_code == 200
+        assert client.get("/api/settings", headers=alice_hdr).json()["budget_target"] == 15
+
+        # Delete Alice -> back to 1 profile
+        deleted = client.delete("/api/profiles/alice")
+        assert deleted.status_code == 200
+        assert deleted.json()["ok"] is True
+        assert len(client.get("/api/profiles").json()["profiles"]) == 1

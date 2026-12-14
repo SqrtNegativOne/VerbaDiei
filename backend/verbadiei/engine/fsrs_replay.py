@@ -4,13 +4,17 @@ Pure Python + ``fsrs`` (py-fsrs FSRS-6) with zero database coupling. Operates on
 ordered review records so card states can be rebuilt deterministically from an
 append-only ``review_log`` (enabling safe Undo, retention changes, and backups).
 
-Placement carryover semantics (SPEC.md §4.1):
+Placement semantics:
 - During ``context == "placement"``:
-  - ``good`` / ``easy``: recorded as known (``status == "placement_known"``) and
-    NOT scheduled as a due review (``fsrs_card is None``, ``due is None``), unless
-    the card already entered FSRS from an earlier review.
-  - ``again`` / ``hard``: enters the FSRS learning queue immediately so missed or
-    uncertain placement words are actively scheduled.
+  - Placement responses are used strictly for IRT calibration and NEVER create
+    or mutate FSRS schedules (so rare/extreme placement probe words are not
+    forced into active spaced-repetition queues).
+  - ``good`` / ``easy`` (when no FSRS ``study`` history exists): recorded as
+    known (``status == "placement_known"``, ``fsrs_card is None``, ``due is None``)
+    so already-known words are excluded from new-card selection.
+  - ``again`` / ``hard`` (when no FSRS ``study`` history exists): not scheduled
+    in FSRS at all (``replay_single_card`` returns ``None``), leaving the word
+    eligible to appear organically later if it belongs at the user's frontier.
 - During ``context == "study"``:
   - Every rating is replayed into FSRS (creating an FSRS ``Card`` on first study
     review, including if the card was previously ``placement_known``).
@@ -261,20 +265,21 @@ def replay_single_card(
     normalized.sort(key=lambda rec: rec[1])
 
     fsrs_card: Card | None = None
+    placement_known = False
     reps = 0
     lapses = 0
     last_review: datetime | None = None
     numeric_id = _deterministic_fsrs_card_id(card_id)
 
     for _, reviewed_at, rating_key, context_key in normalized:
-        if (
-            context_key == "placement"
-            and rating_key in _PLACEMENT_KNOWN_RATINGS
-            and fsrs_card is None
-        ):
-            # SPEC.md §4.1: Good/Easy in placement marks the card known without
-            # entering the FSRS learning queue.
-            last_review = reviewed_at
+        if context_key == "placement":
+            # Placement responses calibrate IRT only and never create or mutate
+            # FSRS schedules. Good/Easy marks an unstudied card placement_known;
+            # Again/Hard leaves it unscheduled so rare placement probes aren't
+            # forced into the daily learning queue.
+            if fsrs_card is None:
+                placement_known = rating_key in _PLACEMENT_KNOWN_RATINGS
+                last_review = reviewed_at
             continue
 
         if fsrs_card is None:
@@ -293,6 +298,8 @@ def replay_single_card(
         last_review = reviewed_at
 
     if fsrs_card is None:
+        if not placement_known:
+            return None
         return CardFSRSState(
             card_id=card_id,
             fsrs_card=None,

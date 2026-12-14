@@ -2,21 +2,36 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchCardImages,
   fetchNextCard,
+  fetchProfiles,
+  redoLastReview,
+  setActiveProfileId,
   submitGrade,
   submitPlacementPrior,
   undoLastReview,
-  redoLastReview,
 } from "./api/client";
 import { DoneScreen } from "./components/DoneScreen";
 import { Flashcard } from "./components/Flashcard";
-import { BookImportIcon, RedoIcon, SettingsIcon, UndoIcon } from "./components/Icons";
+import {
+  BookImportIcon,
+  RedoIcon,
+  SettingsIcon,
+  UndoIcon,
+  UserIcon,
+} from "./components/Icons";
 import { ImportDrawer } from "./components/ImportDrawer";
 import { OnboardingSlider } from "./components/OnboardingSlider";
 import { PlacementTutorial } from "./components/PlacementTutorial";
 import { PostPlacementSetup } from "./components/PostPlacementSetup";
+import { ProfileSelector } from "./components/ProfileSelector";
 import { PseudowordCard } from "./components/PseudowordCard";
 import { SettingsDrawer } from "./components/SettingsDrawer";
-import type { NextCardResponse, Rating, SettingsOut } from "./types/api";
+import { StageBackgroundCollage } from "./components/StageBackgroundCollage";
+import type {
+  NextCardResponse,
+  ProfileOut,
+  Rating,
+  SettingsOut,
+} from "./types/api";
 
 type ActiveDrawer = "none" | "settings" | "import";
 
@@ -27,6 +42,13 @@ interface ToastState {
 }
 
 export default function App() {
+  // Multi-user profile state
+  const [profiles, setProfiles] = useState<ProfileOut[]>([]);
+  const [activeProfile, setActiveProfile] = useState<ProfileOut | null>(null);
+  const [profilesReady, setProfilesReady] = useState(false);
+  const [showingProfilePicker, setShowingProfilePicker] = useState(false);
+
+  // Study / card state
   const [nextCard, setNextCard] = useState<NextCardResponse | null>(null);
   const [isFlipped, setIsFlipped] = useState(false);
   const [cardImages, setCardImages] = useState<string[]>([]);
@@ -48,6 +70,7 @@ export default function App() {
   const presentedAtRef = useRef<number>(performance.now());
   const toastTimerRef = useRef<number | null>(null);
   const imageAbortRef = useRef<AbortController | null>(null);
+  const imageTimerRef = useRef<number | null>(null);
   const currentCardIdRef = useRef<string | null>(null);
 
   const notify = useCallback((message: string, isError = false) => {
@@ -62,6 +85,10 @@ export default function App() {
   }, []);
 
   const preloadImagesForCard = useCallback((data: NextCardResponse) => {
+    if (imageTimerRef.current !== null) {
+      window.clearTimeout(imageTimerRef.current);
+      imageTimerRef.current = null;
+    }
     imageAbortRef.current?.abort();
     imageAbortRef.current = null;
 
@@ -79,16 +106,25 @@ export default function App() {
       const endpoint = data.images_endpoint;
       const cardId = data.card.card_id;
 
-      fetchCardImages(endpoint, controller.signal)
-        .then((res) => {
-          if (controller.signal.aborted) return;
-          if (res.card_id === cardId && res.images.length > 0) {
-            setCardImages(res.images.map((img) => img.url));
-          }
-        })
-        .catch(() => {
-          // Gracefully fall back to atmospheric gradient on offline/miss
-        });
+      // Defer background fetch slightly so card emergence & text reveal run completely unimpeded
+      imageTimerRef.current = window.setTimeout(() => {
+        imageTimerRef.current = null;
+        if (controller.signal.aborted || currentCardIdRef.current !== cardId) {
+          return;
+        }
+        fetchCardImages(endpoint, controller.signal)
+          .then((res) => {
+            if (controller.signal.aborted || currentCardIdRef.current !== cardId) {
+              return;
+            }
+            if (res.card_id === cardId && res.images.length > 0) {
+              setCardImages(res.images.map((img) => img.url));
+            }
+          })
+          .catch(() => {
+            // Gracefully fall back to calm stage backdrop on offline/miss
+          });
+      }, 180);
     }
   }, []);
 
@@ -98,7 +134,8 @@ export default function App() {
       setError(null);
       try {
         const data = await fetchNextCard(extra);
-        const nextId = data.status === "card" ? (data.card?.card_id ?? null) : null;
+        const nextId =
+          data.status === "card" ? (data.card?.card_id ?? null) : null;
         const sameCard =
           Boolean(options?.keepFlipIfSame) &&
           nextId !== null &&
@@ -124,15 +161,107 @@ export default function App() {
     [preloadImagesForCard]
   );
 
+  const activateProfile = useCallback(
+    async (profile: ProfileOut) => {
+      setActiveProfileId(profile.profile_id);
+      setActiveProfile(profile);
+      setShowingProfilePicker(false);
+      setDrawer("none");
+      setExtraSession(false);
+      setPendingPriorGuess(undefined);
+      setLastPriorGuess(undefined);
+      setNextCard(null);
+      setCardImages([]);
+      setIsFlipped(false);
+      currentCardIdRef.current = null;
+      await loadNextCard(false);
+    },
+    [loadNextCard]
+  );
+
+  const bootstrapProfiles = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchProfiles();
+      setProfiles(res.profiles);
+      setProfilesReady(true);
+      if (res.profiles.length === 1) {
+        await activateProfile(res.profiles[0]);
+      } else {
+        setShowingProfilePicker(true);
+        setLoading(false);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not reach VerbaDiei backend"
+      );
+      setLoading(false);
+    }
+  }, [activateProfile]);
+
   useEffect(() => {
-    void loadNextCard(false);
+    void bootstrapProfiles();
     return () => {
+      if (imageTimerRef.current !== null) {
+        window.clearTimeout(imageTimerRef.current);
+      }
       imageAbortRef.current?.abort();
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
     };
-  }, [loadNextCard]);
+  }, [bootstrapProfiles]);
+
+  const refreshProfilesList = useCallback(async (preferredId?: string) => {
+    try {
+      const res = await fetchProfiles();
+      setProfiles(res.profiles);
+      setActiveProfile((prev) => {
+        const targetId = preferredId ?? prev?.profile_id;
+        if (!targetId) return prev;
+        return res.profiles.find((p) => p.profile_id === targetId) ?? prev;
+      });
+    } catch {
+      // Non-fatal background metadata refresh
+    }
+  }, []);
+
+  const handleOpenProfileSwitcher = useCallback(async () => {
+    setDrawer("none");
+    setIsFlipped(false);
+    setCardImages([]);
+    try {
+      const res = await fetchProfiles();
+      setProfiles(res.profiles);
+    } catch {
+      // keep existing list
+    }
+    setShowingProfilePicker(true);
+  }, []);
+
+  const handleProfileCreatedFromPicker = useCallback(
+    async (created: ProfileOut) => {
+      await refreshProfilesList(created.profile_id);
+      await activateProfile(created);
+    },
+    [refreshProfilesList, activateProfile]
+  );
+
+  const handleProfilesChanged = useCallback(
+    (updatedList: ProfileOut[], nextActiveId?: string) => {
+      setProfiles(updatedList);
+      if (nextActiveId) {
+        const match = updatedList.find((p) => p.profile_id === nextActiveId);
+        if (match) {
+          setActiveProfile(match);
+        }
+      }
+    },
+    []
+  );
 
   const handleGradeCard = useCallback(
     async (rating: Rating) => {
@@ -256,8 +385,10 @@ export default function App() {
     setExtraSession(false);
     setPendingPriorGuess(undefined);
     setLastPriorGuess(undefined);
+    currentCardIdRef.current = null;
+    void refreshProfilesList();
     void loadNextCard(false);
-  }, [loadNextCard]);
+  }, [loadNextCard, refreshProfilesList]);
 
   const handleQueueChanged = useCallback(() => {
     void loadNextCard(extraSession, { keepFlipIfSame: true });
@@ -300,17 +431,21 @@ export default function App() {
   );
 
   const showPriorOnboarding = Boolean(
-    nextCard?.context === "placement" &&
+    !showingProfilePicker &&
+      nextCard?.context === "placement" &&
       nextCard.placement_progress?.needs_prior_setup
   );
   const showPlacementTutorial =
     showPriorOnboarding && pendingPriorGuess !== undefined;
   const showPostPlacementSetup = Boolean(
-    !showPriorOnboarding && nextCard?.needs_post_placement_setup
+    !showingProfilePicker &&
+      !showPriorOnboarding &&
+      nextCard?.needs_post_placement_setup
   );
-  const inOnboardingFlow = showPriorOnboarding || showPostPlacementSetup;
+  const inOnboardingFlow =
+    showingProfilePicker || showPriorOnboarding || showPostPlacementSetup;
 
-  // Global keyboard shortcuts (Space/Enter flip, Z undo, I import, , settings, Esc close drawer)
+  // Global keyboard shortcuts (Space/Enter flip, Z undo, Y redo, I import, , settings, Esc close drawer)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -333,8 +468,10 @@ export default function App() {
       );
       if (inEditable) return;
 
-      // Do not fire global shortcuts while inside PlacementTutorial or PostPlacementSetup
-      if (showPlacementTutorial || showPostPlacementSetup) return;
+      // Do not fire global shortcuts while selecting profile or in setup flows
+      if (showingProfilePicker || showPlacementTutorial || showPostPlacementSetup) {
+        return;
+      }
 
       if (e.key === ",") {
         e.preventDefault();
@@ -385,6 +522,7 @@ export default function App() {
     loading,
     submitting,
     inOnboardingFlow,
+    showingProfilePicker,
     showPlacementTutorial,
     showPostPlacementSetup,
     nextCard?.status,
@@ -395,66 +533,102 @@ export default function App() {
   ]);
 
   const cardInteractionDisabled = submitting || drawer !== "none";
+  const showStageCollage = Boolean(
+    !showingProfilePicker &&
+      !inOnboardingFlow &&
+      isFlipped &&
+      nextCard?.status === "card" &&
+      nextCard.card &&
+      cardImages.length > 0
+  );
 
   return (
     <main className="app-stage">
+      {/* Flip-only blurred, overlapping stage background collage behind the flashcard */}
+      <StageBackgroundCollage
+        cardKey={`${nextCard?.card?.card_id ?? "none"}:${cardInstanceKey}`}
+        imageUrls={showStageCollage ? cardImages : []}
+        visible={showStageCollage}
+      />
+
       {/* Subtle floating corner controls */}
-      <nav className="corner-bar" aria-label="Controls">
-        <div className="corner-group">
-          {nextCard?.can_undo && !inOnboardingFlow && (
+      {!showingProfilePicker && profilesReady && (
+        <nav className="corner-bar" aria-label="Controls">
+          <div className="corner-group">
+            {profiles.length > 1 && activeProfile && (
+              <button
+                type="button"
+                className="profile-corner-pill"
+                aria-label={`Switch profile (active: ${activeProfile.name})`}
+                title="Switch profile"
+                onClick={() => void handleOpenProfileSwitcher()}
+              >
+                <UserIcon />
+                <span>{activeProfile.name}</span>
+              </button>
+            )}
+            {nextCard?.can_undo && !inOnboardingFlow && (
+              <button
+                type="button"
+                className="icon-btn tooltip-left"
+                aria-label="Undo last swipe"
+                data-tooltip="Undo (Z)"
+                disabled={submitting}
+                onClick={() => void handleUndo()}
+              >
+                <UndoIcon />
+              </button>
+            )}
+            {nextCard?.can_redo && !inOnboardingFlow && (
+              <button
+                type="button"
+                className="icon-btn tooltip-left"
+                aria-label="Redo last undone swipe"
+                data-tooltip="Redo (Y)"
+                disabled={submitting}
+                onClick={() => void handleRedo()}
+              >
+                <RedoIcon />
+              </button>
+            )}
+          </div>
+
+          <div className="corner-group">
             <button
               type="button"
-              className="icon-btn tooltip-left"
-              aria-label="Undo last swipe"
-              data-tooltip="Undo (Z)"
-              disabled={submitting}
-              onClick={() => void handleUndo()}
+              className="icon-btn tooltip-right"
+              aria-label="Import book, PDF, or domain"
+              data-tooltip="Import (I)"
+              onClick={() =>
+                setDrawer((prev) => (prev === "import" ? "none" : "import"))
+              }
             >
-              <UndoIcon />
+              <BookImportIcon />
             </button>
-          )}
-          {nextCard?.can_redo && !inOnboardingFlow && (
             <button
               type="button"
-              className="icon-btn tooltip-left"
-              aria-label="Redo last undone swipe"
-              data-tooltip="Redo (Y)"
-              disabled={submitting}
-              onClick={() => void handleRedo()}
+              className="icon-btn tooltip-right"
+              aria-label="Settings"
+              data-tooltip="Settings (,)"
+              onClick={() =>
+                setDrawer((prev) => (prev === "settings" ? "none" : "settings"))
+              }
             >
-              <RedoIcon />
+              <SettingsIcon />
             </button>
-          )}
-        </div>
+          </div>
+        </nav>
+      )}
 
-        <div className="corner-group">
-          <button
-            type="button"
-            className="icon-btn tooltip-right"
-            aria-label="Import book, PDF, or domain"
-            data-tooltip="Import (I)"
-            onClick={() =>
-              setDrawer((prev) => (prev === "import" ? "none" : "import"))
-            }
-          >
-            <BookImportIcon />
-          </button>
-          <button
-            type="button"
-            className="icon-btn tooltip-right"
-            aria-label="Settings"
-            data-tooltip="Settings (,)"
-            onClick={() =>
-              setDrawer((prev) => (prev === "settings" ? "none" : "settings"))
-            }
-          >
-            <SettingsIcon />
-          </button>
-        </div>
-      </nav>
-
-      {/* Main Card Surface */}
-      {loading && !nextCard ? (
+      {/* Main Stage Surface */}
+      {showingProfilePicker ? (
+        <ProfileSelector
+          profiles={profiles}
+          onSelect={(prof) => void activateProfile(prof)}
+          onProfileCreated={(prof) => void handleProfileCreatedFromPicker(prof)}
+          onNotify={notify}
+        />
+      ) : loading && !nextCard ? (
         <div className="calm-center" aria-live="polite" aria-label="Loading">
           <div className="loading-dot" />
         </div>
@@ -464,7 +638,11 @@ export default function App() {
           <button
             type="button"
             className="subtle-btn"
-            onClick={() => void loadNextCard(extraSession)}
+            onClick={() =>
+              profilesReady
+                ? void loadNextCard(extraSession)
+                : void bootstrapProfiles()
+            }
           >
             Retry
           </button>
@@ -517,7 +695,7 @@ export default function App() {
           front={nextCard.front}
           gradingMode={nextCard.grading_mode}
           intervalPreviews={nextCard.interval_previews}
-          imageUrls={cardImages}
+          isPlacement={nextCard.context === "placement"}
           isFlipped={isFlipped}
           disabled={cardInteractionDisabled}
           onFlip={() => setIsFlipped(true)}
@@ -532,10 +710,16 @@ export default function App() {
       {/* Drawers */}
       <SettingsDrawer
         open={drawer === "settings"}
+        profiles={profiles}
+        activeProfile={activeProfile}
         onClose={() => setDrawer("none")}
         onSettingsChanged={handleSettingsChanged}
         onPlacementReset={handleResetSession}
         onBackupRestored={handleResetSession}
+        onDataCleared={handleResetSession}
+        onSelectProfile={(prof) => void activateProfile(prof)}
+        onOpenProfileSwitcher={() => void handleOpenProfileSwitcher()}
+        onProfilesChanged={handleProfilesChanged}
         onNotify={notify}
       />
 
@@ -547,68 +731,78 @@ export default function App() {
       />
 
       {/* Quiet Progress Indicator (bottom-right) */}
-      {nextCard && nextCard.status !== "done_for_today" && !inOnboardingFlow && (() => {
-        if (nextCard.context === "placement" && nextCard.placement_progress) {
-          const pp = nextCard.placement_progress;
-          const pct = Math.round(Math.max(0, Math.min(1, pp.progress_fraction)) * 100);
-          return (
-            <div
-              className="session-hud"
-              aria-live="polite"
-              title={`Calibration: ${pp.items_seen} answered, ~${pp.estimated_remaining} remaining (${pct}%)`}
-            >
-              <div className="session-hud-row">
-                <span className="session-hud-label">Calibrating</span>
-                <span className="session-hud-dot" aria-hidden="true">·</span>
-                <span className="session-hud-value">
-                  ~{pp.estimated_remaining} left
-                </span>
+      {nextCard &&
+        nextCard.status !== "done_for_today" &&
+        !inOnboardingFlow &&
+        (() => {
+          if (nextCard.context === "placement" && nextCard.placement_progress) {
+            const pp = nextCard.placement_progress;
+            const pct = Math.round(
+              Math.max(0, Math.min(1, pp.progress_fraction)) * 100
+            );
+            return (
+              <div
+                className="session-hud"
+                aria-live="polite"
+                title={`Calibration: ${pp.items_seen} answered, ~${pp.estimated_remaining} remaining (${pct}%)`}
+              >
+                <div className="session-hud-row">
+                  <span className="session-hud-label">Calibrating</span>
+                  <span className="session-hud-dot" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="session-hud-value">
+                    ~{pp.estimated_remaining} left
+                  </span>
+                </div>
+                <div className="session-hud-bar" aria-hidden="true">
+                  <div
+                    className="session-hud-fill"
+                    style={{ width: `${Math.max(4, pct)}%` }}
+                  />
+                </div>
               </div>
-              <div className="session-hud-bar" aria-hidden="true">
-                <div
-                  className="session-hud-fill"
-                  style={{ width: `${Math.max(4, pct)}%` }}
-                />
-              </div>
-            </div>
-          );
-        }
-        if (nextCard.context === "study" && nextCard.study_progress) {
-          const sp = nextCard.study_progress;
-          let label = "";
-          let detail = "";
-          if (sp.extra_session) {
-            label = sp.due_remaining > 0 ? `Extra · ${sp.due_remaining} due` : `Extra · ${sp.done_today} done`;
-            detail = `Extra study · ${sp.done_today} done today`;
-          } else if (sp.budget_mode === "minutes_per_day") {
-            const mins = Math.max(1, Math.ceil(sp.minutes_remaining ?? 0));
-            label = `~${mins}m left`;
-            detail = `~${sp.cards_remaining ?? 0} cards left · ${sp.done_today} done today`;
-          } else if (sp.budget_mode === "total_per_day") {
-            label = `${sp.cards_remaining ?? 0} left · ${sp.done_today}/${sp.budget_target}`;
-            detail = `${sp.due_remaining} due · ${sp.new_remaining ?? 0} new`;
-          } else {
-            const due = sp.due_remaining;
-            const nw = sp.new_remaining ?? 0;
-            if (due > 0 && nw > 0) {
-              label = `${due} due · ${nw} new`;
-            } else if (due > 0) {
-              label = `${due} due left`;
-            } else {
-              label = `${nw} new left`;
-            }
-            detail = `${sp.done_today} done today (${sp.new_done_today}/${sp.budget_target} new)`;
+            );
           }
-          return (
-            <div className="session-hud" aria-live="polite" title={detail}>
-              <div className="session-hud-row">
-                <span className="session-hud-value">{label}</span>
+          if (nextCard.context === "study" && nextCard.study_progress) {
+            const sp = nextCard.study_progress;
+            let label = "";
+            let detail = "";
+            if (sp.extra_session) {
+              label =
+                sp.due_remaining > 0
+                  ? `Extra · ${sp.due_remaining} due`
+                  : `Extra · ${sp.done_today} done`;
+              detail = `Extra study · ${sp.done_today} done today`;
+            } else if (sp.budget_mode === "minutes_per_day") {
+              const mins = Math.max(1, Math.ceil(sp.minutes_remaining ?? 0));
+              label = `~${mins}m left`;
+              detail = `~${sp.cards_remaining ?? 0} cards left · ${sp.done_today} done today`;
+            } else if (sp.budget_mode === "total_per_day") {
+              label = `${sp.cards_remaining ?? 0} left · ${sp.done_today}/${sp.budget_target}`;
+              detail = `${sp.due_remaining} due · ${sp.new_remaining ?? 0} new`;
+            } else {
+              const due = sp.due_remaining;
+              const nw = sp.new_remaining ?? 0;
+              if (due > 0 && nw > 0) {
+                label = `${due} due · ${nw} new`;
+              } else if (due > 0) {
+                label = `${due} due left`;
+              } else {
+                label = `${nw} new left`;
+              }
+              detail = `${sp.done_today} done today (${sp.new_done_today}/${sp.budget_target} new)`;
+            }
+            return (
+              <div className="session-hud" aria-live="polite" title={detail}>
+                <div className="session-hud-row">
+                  <span className="session-hud-value">{label}</span>
+                </div>
               </div>
-            </div>
-          );
-        }
-        return null;
-      })()}
+            );
+          }
+          return null;
+        })()}
 
       {/* Quiet Toast */}
       {toast && (

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#161211" />
+  <g transform="translate(40 118) scale(1.6875)">
+    <!-- Interlocked V·D Architectural Ligature (Design 12) -->
+    <path
+      fill="#F4EBDE"
+      d="M 0 1
+         H 59
+         V 6
+         C 49 7, 45 10, 47 18
+         L 87 125
+         L 114 54
+         C 119 40, 121 20, 118 11
+         C 116 7, 110 6, 102 6
+         V 1
+         H 171
+         C 224 1, 255 34, 255 82
+         C 255 131, 223 163, 174 163
+         H 102
+         V 158
+         C 113 157, 119 153, 120 142
+         V 107
+         L 141 55
+         V 144
+         C 141 151, 146 154, 163 154
+         C 206 154, 230 126, 230 82
+         C 230 39, 206 11, 164 11
+         C 153 11, 147 14, 143 24
+         L 86 164
+         H 79
+         L 21 20
+         C 16 9, 11 7, 0 6
+         Z"
+    />
+    <!-- Antique Gold Solar Dot -->
+    <circle cx="183.5" cy="82.5" r="12" fill="#D9B578" />
+  </g>
+</svg>

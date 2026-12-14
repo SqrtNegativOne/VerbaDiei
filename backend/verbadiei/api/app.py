@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -9,20 +10,34 @@ import sqlite3
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
-from verbadiei.api.deps import AppContainer, create_container
+from verbadiei.api.deps import (
+    CatalogDBDep,
+    ConfigDep,
+    ImageServiceDep,
+    ImportServiceDep,
+    ProfileManagerDep,
+    StudyEngineDep,
+    UserDBDep,
+    create_runtime,
+)
 from verbadiei.api.schemas import (
     CardFrontOut,
     CardImagesResponse,
     CardOut,
+    ClearUserDataResponse,
     CoveragePointOut,
+    CreateProfileRequest,
     DeleteImportSourceResponse,
+    DeleteProfileResponse,
+    GlossLookupRequest,
+    GlossLookupResponse,
     GradeCardRequest,
     GradePseudowordRequest,
     GradeRequest,
@@ -38,12 +53,15 @@ from verbadiei.api.schemas import (
     ImportSourceOut,
     ImportSourcesResponse,
     IntervalPreviewOut,
+    LookupWordOut,
     NextCardResponse,
     PlacementPriorRequest,
     PlacementPriorResponse,
     PlacementProgressOut,
     PriorSampleBandOut,
     PriorSamplesResponse,
+    ProfileOut,
+    ProfilesResponse,
     RedoResponse,
     RetakePlacementResponse,
     SenseOut,
@@ -55,29 +73,27 @@ from verbadiei.api.schemas import (
     TopicsResponse,
     TopicSummaryOut,
     UndoResponse,
+    UpdateProfileRequest,
     UserLevelProfileOut,
+    WordLookupResponse,
 )
 from verbadiei.config import AppConfig
+from verbadiei.db.catalog_schema import CatalogDB
+from verbadiei.db.user_schema import UserDB
 from verbadiei.engine.backup import export_user_backup, import_user_backup
 from verbadiei.engine.fsrs_replay import replay_all_cards
+from verbadiei.engine.irt import posterior_mean, posterior_sd
+from verbadiei.engine.scheduler import StudyEngine
 from verbadiei.engine.stats import (
     compute_session_summary,
     compute_user_level_profile,
 )
+from verbadiei.services.lookup import analyze_gloss_words, lookup_single_word
 
 
 def _project_root() -> Path:
     # backend/verbadiei/api/app.py -> repo root is 3 levels up
     return Path(__file__).resolve().parents[3]
-
-
-def _get_container(request: Request) -> AppContainer:
-    container: AppContainer | None = getattr(request.app.state, "container", None)
-    if container is None:
-        cfg: AppConfig | None = getattr(request.app.state, "config", None)
-        container = create_container(cfg)
-        request.app.state.container = container
-    return container
 
 
 def _parse_optional_float(raw: Any, field_name: str) -> float | None:
@@ -102,17 +118,61 @@ def _parse_optional_int(raw: Any, field_name: str) -> int | None:
         ) from exc
 
 
+def _compute_level_profile(
+    catalog_db: CatalogDB,
+    user_db: UserDB,
+    study_engine: StudyEngine,
+) -> UserLevelProfileOut:
+    settings = user_db.get_settings()
+    irt_state = study_engine.get_irt_state()
+    fsrs_states = replay_all_cards(
+        user_db.get_all_reviews(),
+        desired_retention=settings.desired_retention,
+    )
+    return compute_user_level_profile(
+        catalog_db,
+        irt_state,
+        fsrs_states,
+        irt_config=study_engine.irt_config,
+        desired_retention=settings.desired_retention,
+    )
+
+
+def _build_settings_out(
+    catalog_db: CatalogDB,
+    user_db: UserDB,
+    study_engine: StudyEngine,
+    settings: Any,
+) -> SettingsOut:
+    available_domains = [
+        TechnicalDomainOptionOut(**d)
+        for d in study_engine.get_available_technical_domains()
+    ]
+    level_profile = _compute_level_profile(catalog_db, user_db, study_engine)
+    return SettingsOut(
+        budget_mode=settings.budget_mode,
+        budget_target=settings.budget_target,
+        desired_retention=settings.desired_retention,
+        grading_mode=settings.grading_mode,
+        placement_pseudowords=settings.placement_pseudowords,
+        allowed_technical_domains=list(settings.allowed_technical_domains),
+        available_technical_domains=available_domains,
+        post_placement_setup_done=settings.post_placement_setup_done,
+        level_profile=level_profile,
+    )
+
+
 def create_app(config: AppConfig | None = None) -> FastAPI:
     """Create and configure the VerbaDiei FastAPI application."""
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        container = create_container(config)
-        application.state.container = container
+        runtime = create_runtime(config)
+        application.state.container = runtime
         try:
             yield
         finally:
-            container.close()
+            runtime.close()
             application.state.container = None
 
     application = FastAPI(
@@ -136,10 +196,66 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     # ------------------------------------------------------------------
 
     @application.get("/api/health", response_model=HealthResponse)
-    def health(container: AppContainer = Depends(_get_container)) -> HealthResponse:
+    def health(catalog_db: CatalogDBDep) -> HealthResponse:
         return HealthResponse(
             status="ok",
-            catalog_cards=container.catalog_db.count_cards(),
+            catalog_cards=catalog_db.count_cards(),
+        )
+
+    # ------------------------------------------------------------------
+    # User Profiles
+    # ------------------------------------------------------------------
+
+    @application.get("/api/profiles", response_model=ProfilesResponse)
+    def list_profiles(profiles: ProfileManagerDep) -> ProfilesResponse:
+        return ProfilesResponse(
+            profiles=[ProfileOut.model_validate(p) for p in profiles.list_profiles()],
+            default_profile_id=profiles.default_profile_id,
+        )
+
+    @application.post("/api/profiles", response_model=ProfileOut)
+    def create_profile(
+        payload: CreateProfileRequest,
+        profiles: ProfileManagerDep,
+    ) -> ProfileOut:
+        try:
+            created = profiles.create_profile(payload.name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ProfileOut.model_validate(created)
+
+    @application.patch("/api/profiles/{profile_id}", response_model=ProfileOut)
+    def rename_profile(
+        profile_id: str,
+        payload: UpdateProfileRequest,
+        profiles: ProfileManagerDep,
+    ) -> ProfileOut:
+        try:
+            updated = profiles.rename_profile(profile_id, payload.name)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ProfileOut.model_validate(updated)
+
+    @application.delete(
+        "/api/profiles/{profile_id}",
+        response_model=DeleteProfileResponse,
+    )
+    def delete_profile(
+        profile_id: str,
+        profiles: ProfileManagerDep,
+    ) -> DeleteProfileResponse:
+        try:
+            new_default = profiles.delete_profile(profile_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return DeleteProfileResponse(
+            ok=True,
+            profile_id=profile_id,
+            default_profile_id=new_default,
         )
 
     # ------------------------------------------------------------------
@@ -148,10 +264,11 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @application.get("/api/next-card", response_model=NextCardResponse)
     def next_card(
+        study_engine: StudyEngineDep,
+        image_service: ImageServiceDep,
         extra: bool = Query(default=False),
-        container: AppContainer = Depends(_get_container),
     ) -> NextCardResponse:
-        res = container.study_engine.get_next_card(extra=extra)
+        res = study_engine.get_next_card(extra=extra)
 
         card_out: CardOut | None = None
         image_urls: list[str] = []
@@ -178,7 +295,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 is_imputed=res.card.is_imputed,
                 concreteness=res.card.concreteness,
             )
-            cached_imgs = container.image_service.get_cached_images(res.card.card_id)
+            cached_imgs = image_service.get_cached_images(res.card.card_id)
             image_urls = [img.url for img in cached_imgs]
             images_endpoint = f"/api/images/{quote(res.card.card_id, safe='')}"
 
@@ -218,36 +335,37 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             placement_progress=progress_out,
             study_progress=study_progress_out,
             can_keep_studying=res.can_keep_studying,
-            can_undo=container.study_engine.can_undo(),
-            can_redo=container.study_engine.can_redo(),
+            can_undo=study_engine.can_undo(),
+            can_redo=study_engine.can_redo(),
             needs_post_placement_setup=res.needs_post_placement_setup,
         )
 
     @application.post("/api/grade", response_model=GradeResponse)
     def grade(
         payload: GradeRequest,
-        container: AppContainer = Depends(_get_container),
+        catalog_db: CatalogDBDep,
+        study_engine: StudyEngineDep,
     ) -> GradeResponse:
         try:
             if isinstance(payload, GradePseudowordRequest):
-                if container.catalog_db.get_pseudoword(payload.lure_id) is None:
+                if catalog_db.get_pseudoword(payload.lure_id) is None:
                     raise HTTPException(
                         status_code=404,
                         detail=f"Unknown pseudoword lure: {payload.lure_id}",
                     )
-                res = container.study_engine.grade_pseudoword(
+                res = study_engine.grade_pseudoword(
                     payload.lure_id,
                     payload.fooled,
                     duration_ms=payload.duration_ms,
                 )
             else:
                 assert isinstance(payload, GradeCardRequest)
-                if container.catalog_db.get_card(payload.card_id) is None:
+                if catalog_db.get_card(payload.card_id) is None:
                     raise HTTPException(
                         status_code=404,
                         detail=f"Unknown card: {payload.card_id}",
                     )
-                res = container.study_engine.grade_card(
+                res = study_engine.grade_card(
                     payload.card_id,
                     payload.rating,
                     duration_ms=payload.duration_ms,
@@ -271,8 +389,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         )
 
     @application.post("/api/undo", response_model=UndoResponse)
-    def undo(container: AppContainer = Depends(_get_container)) -> UndoResponse:
-        res = container.study_engine.undo_last()
+    def undo(study_engine: StudyEngineDep) -> UndoResponse:
+        res = study_engine.undo_last()
         return UndoResponse(
             ok=True,
             undone=res.undone,
@@ -283,9 +401,9 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         )
 
     @application.post("/api/redo", response_model=RedoResponse)
-    def redo(container: AppContainer = Depends(_get_container)) -> RedoResponse:
+    def redo(study_engine: StudyEngineDep) -> RedoResponse:
         try:
-            res = container.study_engine.redo_last()
+            res = study_engine.redo_last()
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return RedoResponse(
@@ -298,10 +416,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         )
 
     @application.post("/api/placement/retake", response_model=RetakePlacementResponse)
-    def retake_placement(
-        container: AppContainer = Depends(_get_container),
-    ) -> RetakePlacementResponse:
-        new_state = container.study_engine.retake_placement()
+    def retake_placement(study_engine: StudyEngineDep) -> RetakePlacementResponse:
+        new_state = study_engine.retake_placement()
         return RetakePlacementResponse(
             ok=True,
             placement_complete=new_state.placement_complete,
@@ -309,26 +425,60 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @application.get("/api/placement/prior-samples", response_model=PriorSamplesResponse)
     def get_placement_prior_samples(
-        container: AppContainer = Depends(_get_container),
+        study_engine: StudyEngineDep,
     ) -> PriorSamplesResponse:
-        bands = container.study_engine.get_prior_sample_bands()
-        return PriorSamplesResponse(
-            bands=[PriorSampleBandOut(**b) for b in bands]
-        )
+        bands = study_engine.get_prior_sample_bands()
+        return PriorSamplesResponse(bands=[PriorSampleBandOut(**b) for b in bands])
 
     @application.post("/api/placement/prior", response_model=PlacementPriorResponse)
     def set_placement_prior(
         payload: PlacementPriorRequest,
-        container: AppContainer = Depends(_get_container),
+        study_engine: StudyEngineDep,
     ) -> PlacementPriorResponse:
-        from verbadiei.engine.irt import posterior_mean, posterior_sd
-
-        new_state = container.study_engine.set_placement_prior(payload.theta_guess)
+        new_state = study_engine.set_placement_prior(payload.theta_guess)
         return PlacementPriorResponse(
             ok=True,
             theta_mean=posterior_mean(new_state),
             theta_sd=posterior_sd(new_state),
             placement_complete=new_state.placement_complete,
+        )
+
+    # ------------------------------------------------------------------
+    # Inline Gloss Word Lookup
+    # ------------------------------------------------------------------
+
+    @application.post("/api/lookup/gloss-words", response_model=GlossLookupResponse)
+    def lookup_gloss_words(
+        payload: GlossLookupRequest,
+        catalog_db: CatalogDBDep,
+        study_engine: StudyEngineDep,
+    ) -> GlossLookupResponse:
+        irt_state = study_engine.get_irt_state()
+        matches = analyze_gloss_words(
+            catalog_db,
+            payload.texts,
+            exclude_lemma=payload.exclude_lemma,
+            irt_state=irt_state,
+            irt_config=study_engine.irt_config,
+        )
+        return GlossLookupResponse(
+            words={
+                tok: LookupWordOut.model_validate(entry)
+                for tok, entry in matches.items()
+            }
+        )
+
+    @application.get("/api/lookup", response_model=WordLookupResponse)
+    def lookup_word(
+        catalog_db: CatalogDBDep,
+        word: str = Query(..., min_length=1, max_length=64),
+    ) -> WordLookupResponse:
+        entry = lookup_single_word(catalog_db, word)
+        if entry is None:
+            return WordLookupResponse(found=False, word=None)
+        return WordLookupResponse(
+            found=True,
+            word=LookupWordOut.model_validate(entry),
         )
 
     # ------------------------------------------------------------------
@@ -338,13 +488,15 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     @application.get("/api/images/{card_id}", response_model=CardImagesResponse)
     async def get_card_images(
         card_id: str,
+        catalog_db: CatalogDBDep,
+        image_service: ImageServiceDep,
         force_refresh: bool = Query(default=False),
-        container: AppContainer = Depends(_get_container),
     ) -> CardImagesResponse:
-        if container.catalog_db.get_card(card_id) is None:
+        card = await asyncio.to_thread(catalog_db.get_card, card_id)
+        if card is None:
             raise HTTPException(status_code=404, detail=f"Unknown card: {card_id}")
 
-        images = await container.image_service.get_or_fetch_images(
+        images = await image_service.get_or_fetch_images(
             card_id, force_refresh=force_refresh
         )
         return CardImagesResponse(
@@ -364,9 +516,9 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     def get_card_image_file(
         card_id: str,
         index: int,
-        container: AppContainer = Depends(_get_container),
+        image_service: ImageServiceDep,
     ) -> FileResponse:
-        found = container.image_service.get_image_file(card_id, index)
+        found = image_service.get_image_file(card_id, index)
         if found is None:
             raise HTTPException(
                 status_code=404,
@@ -378,17 +530,19 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 status_code=404,
                 detail=f"Cached image file missing for card={card_id}, index={index}",
             )
-        return FileResponse(path=path, media_type=media_type)
+        return FileResponse(
+            path=path,
+            media_type=media_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     # ------------------------------------------------------------------
     # Book, PDF & Domain Import
     # ------------------------------------------------------------------
 
     @application.get("/api/import/topics", response_model=TopicsResponse)
-    def list_import_topics(
-        container: AppContainer = Depends(_get_container),
-    ) -> TopicsResponse:
-        topics = container.import_service.list_topics()
+    def list_import_topics(import_service: ImportServiceDep) -> TopicsResponse:
+        topics = import_service.list_topics()
         return TopicsResponse(
             topics=[TopicSummaryOut.model_validate(t) for t in topics]
         )
@@ -396,7 +550,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     @application.post("/api/import/preview", response_model=ImportPreviewResponse)
     async def import_preview(
         request: Request,
-        container: AppContainer = Depends(_get_container),
+        import_service: ImportServiceDep,
+        study_engine: StudyEngineDep,
     ) -> ImportPreviewResponse:
         content_type = (request.headers.get("content-type") or "").lower()
 
@@ -457,18 +612,18 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             if uploaded_file is not None:
                 content = await uploaded_file.read()
                 filename = uploaded_file.filename or "document.txt"
-                preview = container.import_service.preview_document(
+                preview = import_service.preview_document(
                     filename,
                     content,
-                    p_know_fn=container.study_engine.get_p_know_map,
+                    p_know_fn=study_engine.get_p_know_map,
                     ranking=ranking,  # type: ignore[arg-type]
                     target_coverage=target_coverage,
                     max_words=max_words,
                 )
             elif topic:
-                preview = container.import_service.preview_topic(
+                preview = import_service.preview_topic(
                     topic,
-                    p_know_fn=container.study_engine.get_p_know_map,
+                    p_know_fn=study_engine.get_p_know_map,
                     max_words=max_words,
                 )
             else:
@@ -501,10 +656,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     @application.post("/api/import/commit", response_model=ImportCommitResponse)
     def import_commit(
         payload: ImportCommitRequest,
-        container: AppContainer = Depends(_get_container),
+        import_service: ImportServiceDep,
     ) -> ImportCommitResponse:
         try:
-            res = container.import_service.commit_import(
+            res = import_service.commit_import(
                 name=payload.name,
                 source_type=payload.source_type,
                 items=[(item.card_id, item.rank_score) for item in payload.items],
@@ -516,9 +671,9 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @application.get("/api/import/sources", response_model=ImportSourcesResponse)
     def list_import_sources(
-        container: AppContainer = Depends(_get_container),
+        import_service: ImportServiceDep,
     ) -> ImportSourcesResponse:
-        sources = container.import_service.list_sources()
+        sources = import_service.list_sources()
         return ImportSourcesResponse(
             sources=[ImportSourceOut.model_validate(s) for s in sources]
         )
@@ -529,13 +684,14 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     )
     def delete_import_source(
         source_id: str,
-        container: AppContainer = Depends(_get_container),
+        user_db: UserDBDep,
+        import_service: ImportServiceDep,
     ) -> DeleteImportSourceResponse:
-        if container.user_db.get_import_source(source_id) is None:
+        if user_db.get_import_source(source_id) is None:
             raise HTTPException(
                 status_code=404, detail=f"Import source not found: {source_id}"
             )
-        removed = container.import_service.clear_source(source_id)
+        removed = import_service.clear_source(source_id)
         return DeleteImportSourceResponse(
             ok=True,
             source_id=source_id,
@@ -546,101 +702,78 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     # Level Profile & Session Summary
     # ------------------------------------------------------------------
 
-    def _compute_level_profile(container: AppContainer) -> UserLevelProfileOut:
-        settings = container.user_db.get_settings()
-        irt_state = container.study_engine.get_irt_state()
-        fsrs_states = replay_all_cards(
-            container.user_db.get_all_reviews(),
-            desired_retention=settings.desired_retention,
-        )
-        return compute_user_level_profile(
-            container.catalog_db,
-            irt_state,
-            fsrs_states,
-            irt_config=container.study_engine.irt_config,
-            desired_retention=settings.desired_retention,
-        )
-
-    def _build_settings_out(
-        container: AppContainer,
-        settings: Any,
-    ) -> SettingsOut:
-        available_domains = [
-            TechnicalDomainOptionOut(**d)
-            for d in container.study_engine.get_available_technical_domains()
-        ]
-        level_profile = _compute_level_profile(container)
-        return SettingsOut(
-            budget_mode=settings.budget_mode,
-            budget_target=settings.budget_target,
-            desired_retention=settings.desired_retention,
-            grading_mode=settings.grading_mode,
-            placement_pseudowords=settings.placement_pseudowords,
-            allowed_technical_domains=list(settings.allowed_technical_domains),
-            available_technical_domains=available_domains,
-            post_placement_setup_done=settings.post_placement_setup_done,
-            level_profile=level_profile,
-        )
-
     @application.get("/api/level", response_model=UserLevelProfileOut)
     def get_level_profile(
-        container: AppContainer = Depends(_get_container),
+        catalog_db: CatalogDBDep,
+        user_db: UserDBDep,
+        study_engine: StudyEngineDep,
     ) -> UserLevelProfileOut:
-        return _compute_level_profile(container)
+        return _compute_level_profile(catalog_db, user_db, study_engine)
 
     @application.get("/api/stats/session-summary", response_model=SessionSummaryResponse)
     def get_session_summary(
-        container: AppContainer = Depends(_get_container),
+        catalog_db: CatalogDBDep,
+        user_db: UserDBDep,
+        config_dep: ConfigDep,
     ) -> SessionSummaryResponse:
-        return compute_session_summary(
-            container.catalog_db,
-            container.user_db,
-            container.config,
-        )
+        return compute_session_summary(catalog_db, user_db, config_dep)
 
     # ------------------------------------------------------------------
     # Settings
     # ------------------------------------------------------------------
 
     @application.get("/api/settings", response_model=SettingsOut)
-    def get_settings(container: AppContainer = Depends(_get_container)) -> SettingsOut:
-        return _build_settings_out(container, container.user_db.get_settings())
+    def get_settings(
+        catalog_db: CatalogDBDep,
+        user_db: UserDBDep,
+        study_engine: StudyEngineDep,
+    ) -> SettingsOut:
+        return _build_settings_out(
+            catalog_db, user_db, study_engine, user_db.get_settings()
+        )
 
     @application.patch("/api/settings", response_model=SettingsOut)
     def patch_settings(
         payload: SettingsPatchRequest,
-        container: AppContainer = Depends(_get_container),
+        catalog_db: CatalogDBDep,
+        user_db: UserDBDep,
+        study_engine: StudyEngineDep,
     ) -> SettingsOut:
         updates = payload.model_dump(exclude_none=True)
         try:
             updated = (
-                container.user_db.update_settings(**updates)
+                user_db.update_settings(**updates)
                 if updates
-                else container.user_db.get_settings()
+                else user_db.get_settings()
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return _build_settings_out(container, updated)
+        return _build_settings_out(catalog_db, user_db, study_engine, updated)
 
     # ------------------------------------------------------------------
-    # JSON Backup Export / Import
+    # JSON Backup Export / Import & Clear User Data
     # ------------------------------------------------------------------
 
     @application.get("/api/export")
-    def export_backup(container: AppContainer = Depends(_get_container)) -> JSONResponse:
-        data = export_user_backup(container.user_db)
+    def export_backup(user_db: UserDBDep) -> JSONResponse:
+        data = export_user_backup(user_db)
         return JSONResponse(content=data)
 
     @application.post("/api/import-backup", response_model=ImportBackupResponse)
     def import_backup(
         payload: dict[str, Any],
-        container: AppContainer = Depends(_get_container),
+        user_db: UserDBDep,
     ) -> ImportBackupResponse:
         try:
-            restored = import_user_backup(container.user_db, payload)
+            restored = import_user_backup(user_db, payload)
         except (ValueError, TypeError, KeyError, sqlite3.IntegrityError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return ImportBackupResponse(ok=True, restored=restored)
+
+    @application.post("/api/user-data/clear", response_model=ClearUserDataResponse)
+    def clear_user_data(user_db: UserDBDep) -> ClearUserDataResponse:
+        user_db.clear_all()
+        return ClearUserDataResponse(ok=True)
 
     # ------------------------------------------------------------------
     # Optional Static Frontend SPA Serving (if frontend/dist is built)

@@ -335,3 +335,56 @@ export interface ImportBackupResponse {
   ok: boolean;
   restored: Record<string, number>;
 }
+
+export interface ClearUserDataResponse {
+  ok: boolean;
+}
+
+export interface ProfileOut {
+  profile_id: string;
+  name: string;
+  created_at: string;
+  review_count: number;
+  placement_complete: boolean;
+  last_active_at: string | null;
+  is_default: boolean;
+}
+
+export interface ProfilesResponse {
+  profiles: ProfileOut[];
+  default_profile_id: string;
+}
+
+export interface DeleteProfileResponse {
+  ok: boolean;
+  profile_id: string;
+  default_profile_id: string;
+}
+
+export interface LookupSenseOut {
+  gloss: string;
+  tags: string[];
+}
+
+export interface LookupPosGroupOut {
+  pos: string;
+  ipa: string | null;
+  senses: LookupSenseOut[];
+}
+
+export interface LookupWordOut {
+  lemma: string;
+  display_word: string;
+  ipa: string | null;
+  prevalence_z: number;
+  entries: LookupPosGroupOut[];
+}
+
+export interface GlossLookupResponse {
+  words: Record<string, LookupWordOut>;
+}
+
+export interface WordLookupResponse {
+  found: boolean;
+  word: LookupWordOut | null;
+}

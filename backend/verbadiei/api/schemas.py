@@ -389,3 +389,77 @@ class SettingsPatchRequest(BaseModel):
 class ImportBackupResponse(BaseModel):
     ok: bool = True
     restored: dict[str, int]
+
+
+class ClearUserDataResponse(BaseModel):
+    ok: bool = True
+
+
+class ProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    profile_id: str
+    name: str
+    created_at: str
+    review_count: int = 0
+    placement_complete: bool = False
+    last_active_at: str | None = None
+    is_default: bool = False
+
+
+class ProfilesResponse(BaseModel):
+    profiles: list[ProfileOut] = Field(default_factory=list)
+    default_profile_id: str
+
+
+class CreateProfileRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+
+
+class UpdateProfileRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+
+
+class DeleteProfileResponse(BaseModel):
+    ok: bool = True
+    profile_id: str
+    default_profile_id: str
+
+
+class GlossLookupRequest(BaseModel):
+    texts: list[str] = Field(default_factory=list, max_length=64)
+    exclude_lemma: str | None = None
+
+
+class LookupSenseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    gloss: str
+    tags: list[str] = Field(default_factory=list)
+
+
+class LookupPosGroupOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    pos: str
+    ipa: str | None = None
+    senses: list[LookupSenseOut] = Field(default_factory=list)
+
+
+class LookupWordOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    lemma: str
+    display_word: str
+    ipa: str | None = None
+    prevalence_z: float
+    entries: list[LookupPosGroupOut] = Field(default_factory=list)
+
+
+class GlossLookupResponse(BaseModel):
+    words: dict[str, LookupWordOut] = Field(default_factory=dict)
+
+
+class WordLookupResponse(BaseModel):
+    found: bool
+    word: LookupWordOut | None = None

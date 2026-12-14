@@ -258,6 +258,23 @@ class TestSeedAndCatalogDB:
             topics_for_herm = db.get_topics_for_card("hermeneutics#noun#e1#c1")
             assert {"law", "literature", "philosophy"} == set(topics_for_herm)
 
+            # Fast SQL technical domain aggregation matches manual scan & stays immutable
+            sql_counts = db.get_primary_technical_domain_counts()
+            assert sql_counts is not None
+            manual_counts: dict[str, int] = {}
+            for card in db.get_all_primary_cards():
+                if card.is_technical:
+                    for dom_id in card.technical_domains:
+                        manual_counts[dom_id] = manual_counts.get(dom_id, 0) + 1
+            assert sql_counts == manual_counts
+
+            # Mutating returned dict or list must not corrupt read-only caches
+            sql_counts["__mutated__"] = 999
+            assert "__mutated__" not in (db.get_primary_technical_domain_counts() or {})
+            primary_copy = db.get_all_primary_cards()
+            primary_copy.clear()
+            assert len(db.get_all_primary_cards()) > 0
+
     def test_inflections_and_lemmatization(self, seeded_catalog_path: Path) -> None:
         with CatalogDB(seeded_catalog_path, read_only=True) as db:
             assert "diagnosis" in db.lookup_lemma("diagnoses")

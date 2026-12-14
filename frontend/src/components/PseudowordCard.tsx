@@ -20,7 +20,11 @@ interface PseudowordCardProps {
 const COMMIT_THRESHOLD = 104;
 const FLICK_MIN_DISTANCE = 42;
 const FLICK_VELOCITY_THRESHOLD = 0.55;
-const DRAG_DEADZONE = 10;
+const DRAG_DEADZONE = 7;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
 
 export function PseudowordCard({
   instanceKey,
@@ -37,9 +41,12 @@ export function PseudowordCard({
     fooled: boolean;
     dx: number;
     dy: number;
-    rot: number;
+    rotZ: number;
+    rotX: number;
+    rotY: number;
   } | null>(null);
 
+  const exitTimerRef = useRef<number | null>(null);
   const pointerRef = useRef<{
     id: number;
     startX: number;
@@ -53,37 +60,51 @@ export function PseudowordCard({
     dragging: boolean;
   } | null>(null);
 
+  const clearExitTimer = useCallback(() => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
+    clearExitTimer();
     setDrag({ active: false, dx: 0, dy: 0, grabY: 0 });
     setExiting(null);
     pointerRef.current = null;
-  }, [lureId, instanceKey, resetSignal]);
+    return clearExitTimer;
+  }, [lureId, instanceKey, resetSignal, clearExitTimer]);
 
   useEffect(() => {
     if (!isFlipped) {
+      clearExitTimer();
       setDrag({ active: false, dx: 0, dy: 0, grabY: 0 });
       setExiting(null);
       pointerRef.current = null;
     }
-  }, [isFlipped]);
+  }, [isFlipped, clearExitTimer]);
 
   const commit = useCallback(
     (fooled: boolean, velocity?: { vx: number; vy: number }) => {
       if (disabled || exiting) return;
-      const vxBoost = velocity ? Math.max(-220, Math.min(220, velocity.vx * 160)) : 0;
-      const vyBoost = velocity ? Math.max(-140, Math.min(140, velocity.vy * 120)) : 0;
+      clearExitTimer();
+      const vxBoost = velocity ? clamp(velocity.vx * 180, -240, 240) : 0;
+      const vyBoost = velocity ? clamp(velocity.vy * 140, -160, 160) : 0;
       setExiting({
         fooled,
-        dx: fooled ? 560 + Math.max(0, vxBoost) : -560 + Math.min(0, vxBoost),
-        dy: 36 + vyBoost * 0.35,
-        rot: fooled ? 18 : -18,
+        dx: fooled ? 620 + Math.max(0, vxBoost) : -620 + Math.min(0, vxBoost),
+        dy: 30 + vyBoost * 0.35,
+        rotZ: fooled ? 20 : -20,
+        rotY: fooled ? 18 : -18,
+        rotX: clamp(-vyBoost * 0.03, -6, 6),
       });
       setDrag({ active: false, dx: 0, dy: 0, grabY: 0 });
-      window.setTimeout(() => {
+      exitTimerRef.current = window.setTimeout(() => {
+        exitTimerRef.current = null;
         onSubmit(fooled);
-      }, 220);
+      }, 250);
     },
-    [disabled, exiting, onSubmit]
+    [disabled, exiting, onSubmit, clearExitTimer]
   );
 
   useEffect(() => {
@@ -159,13 +180,14 @@ export function PseudowordCard({
     if (!state.dragging) {
       if (Math.hypot(dx, dy) < DRAG_DEADZONE) return;
       state.dragging = true;
+      window.getSelection()?.removeAllRanges();
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
         // ignore
       }
     }
-    setDrag({ active: true, dx, dy: dy * 0.28, grabY: state.grabY });
+    setDrag({ active: true, dx, dy: dy * 0.32, grabY: state.grabY });
   };
 
   const handlePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -188,10 +210,13 @@ export function PseudowordCard({
 
   const tx = exiting ? exiting.dx : drag.dx;
   const ty = exiting ? exiting.dy : drag.dy;
-  const rotate = exiting
-    ? exiting.rot
-    : tx * (0.044 - drag.grabY * 0.014);
-  const dragScale = exiting ? 0.93 : drag.active ? 1.015 : 1;
+  const tz = exiting ? -24 : drag.active ? 18 : 0;
+  const tiltZ = exiting
+    ? exiting.rotZ
+    : clamp(tx * (0.052 - drag.grabY * 0.014), -16, 16);
+  const tiltY = exiting ? exiting.rotY : clamp(tx * 0.055, -13, 13);
+  const tiltX = exiting ? exiting.rotX : clamp(-ty * 0.08, -15, 15);
+  const dragScale = exiting ? 0.94 : 1;
   const progress = exiting
     ? 1
     : Math.min(1, Math.abs(drag.dx) / COMMIT_THRESHOLD);
@@ -202,96 +227,99 @@ export function PseudowordCard({
       <div className="card-perspective">
         <div
           key={`${lureId}:${instanceKey}`}
-          className={[
-            "card-draggable",
-            "card-enter",
-            isFlipped ? "is-flipped" : "is-front",
-            drag.active ? "is-dragging" : exiting ? "exit-anim" : "spring-back",
-          ].join(" ")}
-          style={{
-            transform:
-              tx !== 0 || ty !== 0 || dragScale !== 1
-                ? `translate3d(${tx}px, ${ty}px, 0) rotate(${rotate.toFixed(2)}deg) scale(${dragScale})`
-                : undefined,
-            opacity: exiting ? 0 : 1,
-          }}
-          role={!isFlipped ? "button" : undefined}
-          tabIndex={!isFlipped ? 0 : undefined}
-          aria-label={!isFlipped ? `Check word ${word}` : undefined}
-          onClick={() => {
-            if (!isFlipped && !disabled) {
-              onFlip();
-            }
-          }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
+          className="card-enter-stage"
         >
-          <div className={`card-flipper ${isFlipped ? "is-flipped" : ""}`}>
-            <div className="card-face card-face-front">
-              <div className="card-front">
-                <h1 className="card-front-word">{word}</h1>
-              </div>
-            </div>
-
-            <div
-              className="card-face card-face-back"
-              style={{
-                borderColor:
-                  isFlipped && progress > 0.25
-                    ? swipeFooled
-                      ? "var(--grade-again)"
-                      : "var(--grade-good)"
-                    : undefined,
-              }}
-            >
-              <div className="pseudo-back">
-                <h1 className="pseudo-word">{word}</h1>
-                <div className="pseudo-divider" />
-                <p className="pseudo-prompt">
-                  Not a real English word (pseudoword) — did you think you knew it?
-                </p>
-                <div className="pseudo-actions">
-                  <button
-                    type="button"
-                    className="pseudo-btn rejected"
-                    disabled={disabled || Boolean(exiting)}
-                    onClick={() => commit(false)}
-                  >
-                    <span>No, didn&apos;t know it</span>
-                    <span className="grade-btn-key">1 · J</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="pseudo-btn fooled"
-                    disabled={disabled || Boolean(exiting)}
-                    onClick={() => commit(true)}
-                  >
-                    <span>Yes, fooled me</span>
-                    <span className="grade-btn-key">3 · L</span>
-                  </button>
-                </div>
-              </div>
-
-              {isFlipped && progress > 0.1 && (
-                <div
-                  className="drag-wash"
-                  style={{
-                    background: swipeFooled
-                      ? "var(--grade-again-wash)"
-                      : "var(--grade-good-wash)",
-                    opacity: Math.min(1, progress * 1.15),
-                    color: swipeFooled ? "var(--grade-again)" : "var(--grade-good)",
-                  }}
-                >
-                  <div className="drag-badge">
-                    <span className="drag-badge-label">
-                      {swipeFooled ? "Yes, fooled me" : "No, didn't know it"}
-                    </span>
+          <div
+            className={[
+              "card-draggable",
+              isFlipped ? "is-flipped" : "is-front",
+              drag.active ? "is-dragging" : exiting ? "exit-anim" : "spring-back",
+            ].join(" ")}
+            style={{
+              transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz}px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) rotateZ(${tiltZ.toFixed(2)}deg) scale(${dragScale})`,
+              opacity: exiting ? 0 : 1,
+            }}
+            role={!isFlipped ? "button" : undefined}
+            tabIndex={!isFlipped ? 0 : undefined}
+            aria-label={!isFlipped ? `Check word ${word}` : undefined}
+            onDragStart={(e) => e.preventDefault()}
+            onClick={() => {
+              if (!isFlipped && !disabled) {
+                onFlip();
+              }
+            }}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+          >
+            <div className={`card-flipper ${isFlipped ? "is-flipped" : ""}`}>
+              <div className="card-face card-face-front">
+                <div className="card-front">
+                  <div className="card-front-reveal">
+                    <h1 className="card-front-word">{word}</h1>
                   </div>
                 </div>
-              )}
+              </div>
+
+              <div
+                className="card-face card-face-back"
+                style={{
+                  borderColor:
+                    isFlipped && progress > 0.25
+                      ? swipeFooled
+                        ? "var(--grade-again)"
+                        : "var(--grade-good)"
+                      : undefined,
+                }}
+              >
+                <div className="pseudo-back">
+                  <h1 className="pseudo-word">{word}</h1>
+                  <div className="pseudo-divider" />
+                  <p className="pseudo-prompt">
+                    Not a real English word (pseudoword) — did you think you knew it?
+                  </p>
+                  <div className="pseudo-actions">
+                    <button
+                      type="button"
+                      className="pseudo-btn rejected"
+                      disabled={disabled || Boolean(exiting)}
+                      onClick={() => commit(false)}
+                    >
+                      <span>No, didn&apos;t know it</span>
+                      <span className="grade-btn-key">1 · J</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pseudo-btn fooled"
+                      disabled={disabled || Boolean(exiting)}
+                      onClick={() => commit(true)}
+                    >
+                      <span>Yes, fooled me</span>
+                      <span className="grade-btn-key">3 · L</span>
+                    </button>
+                  </div>
+                </div>
+
+                {isFlipped && progress > 0.1 && (
+                  <div
+                    className="drag-wash"
+                    style={{
+                      background: swipeFooled
+                        ? "var(--grade-again-wash)"
+                        : "var(--grade-good-wash)",
+                      opacity: Math.min(1, progress * 1.15),
+                      color: swipeFooled ? "var(--grade-again)" : "var(--grade-good)",
+                    }}
+                  >
+                    <div className="drag-badge">
+                      <span className="drag-badge-label">
+                        {swipeFooled ? "Yes, fooled me" : "No, didn't know it"}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

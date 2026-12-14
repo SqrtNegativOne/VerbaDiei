@@ -262,6 +262,7 @@ class StudyEngine:
         self._has_precomputed_tech: bool | None = None
         self._card_topics_cache: dict[str, list[str]] | None = None
         self._available_domains_cache: list[dict[str, Any]] | None = None
+        self._prior_sample_bands_cache: list[dict[str, Any]] | None = None
 
     # -- Technical domain resolution & post-placement setup ------------------
 
@@ -296,18 +297,24 @@ class StudyEngine:
         if self._available_domains_cache is not None:
             return [dict(item) for item in self._available_domains_cache]
 
-        use_precomputed = self._catalog_has_precomputed_technical()
-        topics_map = None if use_precomputed else self._get_card_topics_map()
-        counts: dict[str, int] = {d.id: 0 for d in TECHNICAL_DOMAINS}
-        for card in self.catalog_db.get_all_primary_cards():
-            is_tech, doms = resolve_card_technical_info(
-                card, topics_map, use_precomputed=use_precomputed
-            )
-            if not is_tech:
-                continue
-            for dom_id in doms:
-                if dom_id in counts:
-                    counts[dom_id] += 1
+        precomputed_counts = self.catalog_db.get_primary_technical_domain_counts()
+        if precomputed_counts is not None:
+            counts: dict[str, int] = {
+                d.id: precomputed_counts.get(d.id, 0) for d in TECHNICAL_DOMAINS
+            }
+        else:
+            use_precomputed = self._catalog_has_precomputed_technical()
+            topics_map = None if use_precomputed else self._get_card_topics_map()
+            counts = {d.id: 0 for d in TECHNICAL_DOMAINS}
+            for card in self.catalog_db.get_all_primary_cards():
+                is_tech, doms = resolve_card_technical_info(
+                    card, topics_map, use_precomputed=use_precomputed
+                )
+                if not is_tech:
+                    continue
+                for dom_id in doms:
+                    if dom_id in counts:
+                        counts[dom_id] += 1
 
         self._available_domains_cache = [
             {
@@ -738,6 +745,12 @@ class StudyEngine:
 
     def get_prior_sample_bands(self) -> list[dict[str, Any]]:
         """Return representative, non-outlier catalog lemmas across theta bands for the onboarding slider."""
+        if self.catalog_db.read_only and self._prior_sample_bands_cache is not None:
+            return [
+                {"theta": b["theta"], "words": list(b["words"])}
+                for b in self._prior_sample_bands_cache
+            ]
+
         primary = self.catalog_db.get_all_primary_cards()
         use_precomputed = self._catalog_has_precomputed_technical()
         topics_map = None if use_precomputed else self._get_card_topics_map()
@@ -811,6 +824,10 @@ class StudyEngine:
                         if len(chosen) >= 5:
                             break
             bands.append({"theta": round(theta, 2), "words": chosen})
+        if self.catalog_db.read_only:
+            self._prior_sample_bands_cache = [
+                {"theta": b["theta"], "words": list(b["words"])} for b in bands
+            ]
         return bands
 
     # -- Placement internals -------------------------------------------------
@@ -1157,9 +1174,10 @@ class StudyEngine:
     ) -> dict[str, Any]:
         """Compute today's review/new counts, time spent, and budget eligibility."""
         today = now_utc.date()
-        first_review_id_by_card: dict[str, int] = {}
+        first_study_review_id_by_card: dict[str, int] = {}
         for rev in all_reviews:
-            first_review_id_by_card.setdefault(rev.card_id, rev.id)
+            if rev.context == "study":
+                first_study_review_id_by_card.setdefault(rev.card_id, rev.id)
 
         # Moving averages of review vs new-card durations (SPEC.md §5.3)
         recent_review_secs: list[float] = []
@@ -1168,7 +1186,7 @@ class StudyEngine:
             if rev.context != "study" or rev.duration_ms <= 0:
                 continue
             sec = min(max(rev.duration_ms / 1000.0, _DURATION_MIN_SEC), _DURATION_MAX_SEC)
-            if rev.id == first_review_id_by_card[rev.card_id]:
+            if rev.id == first_study_review_id_by_card[rev.card_id]:
                 recent_new_secs.append(sec)
             else:
                 recent_review_secs.append(sec)
@@ -1193,7 +1211,7 @@ class StudyEngine:
             rev_dt = normalize_utc(rev.reviewed_at)
             if rev_dt.date() != today:
                 continue
-            is_new_intro = rev.id == first_review_id_by_card[rev.card_id]
+            is_new_intro = rev.id == first_study_review_id_by_card[rev.card_id]
             total_today += 1
             if is_new_intro:
                 new_today += 1

@@ -23,7 +23,7 @@ interface FlashcardProps {
   front: CardFrontOut;
   gradingMode: GradingMode;
   intervalPreviews: Record<string, IntervalPreviewOut>;
-  imageUrls: string[];
+  isPlacement?: boolean;
   isFlipped: boolean;
   disabled: boolean;
   onFlip: () => void;
@@ -40,7 +40,11 @@ interface DragState {
 const COMMIT_THRESHOLD = 104;
 const FLICK_MIN_DISTANCE = 42;
 const FLICK_VELOCITY_THRESHOLD = 0.55; // px per ms
-const DRAG_DEADZONE = 10;
+const DRAG_DEADZONE = 7;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
 
 interface GradeMeta {
   rating: Rating;
@@ -167,7 +171,7 @@ export function Flashcard({
   front,
   gradingMode,
   intervalPreviews,
-  imageUrls,
+  isPlacement = false,
   isFlipped,
   disabled,
   onFlip,
@@ -183,9 +187,12 @@ export function Flashcard({
     rating: Rating;
     dx: number;
     dy: number;
-    rot: number;
+    rotZ: number;
+    rotX: number;
+    rotY: number;
   } | null>(null);
 
+  const exitTimerRef = useRef<number | null>(null);
   const pointerRef = useRef<{
     id: number;
     startX: number;
@@ -201,41 +208,77 @@ export function Flashcard({
     dragging: boolean;
   } | null>(null);
 
+  const clearExitTimer = useCallback(() => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+  }, []);
+
   // Reset exit/drag state whenever card instance changes, unflipped, or grade fails
   useEffect(() => {
+    clearExitTimer();
     setDrag({ active: false, dx: 0, dy: 0, grabY: 0 });
     setExiting(null);
     pointerRef.current = null;
-  }, [card.card_id, instanceKey, resetSignal]);
+    return clearExitTimer;
+  }, [card.card_id, instanceKey, resetSignal, clearExitTimer]);
 
   useEffect(() => {
     if (!isFlipped) {
+      clearExitTimer();
       setDrag({ active: false, dx: 0, dy: 0, grabY: 0 });
       setExiting(null);
       pointerRef.current = null;
     }
-  }, [isFlipped]);
+  }, [isFlipped, clearExitTimer]);
 
   const commitGradeWithMotion = useCallback(
     (rating: Rating, velocity?: { vx: number; vy: number }) => {
       if (disabled || exiting) return;
-      const vxBoost = velocity ? Math.max(-220, Math.min(220, velocity.vx * 160)) : 0;
-      const vyBoost = velocity ? Math.max(-180, Math.min(180, velocity.vy * 140)) : 0;
+      clearExitTimer();
+      const vxBoost = velocity ? clamp(velocity.vx * 180, -240, 240) : 0;
+      const vyBoost = velocity ? clamp(velocity.vy * 160, -200, 200) : 0;
       const vector =
         rating === "again"
-          ? { dx: -560 + Math.min(0, vxBoost), dy: 38 + vyBoost * 0.4, rot: -18 }
+          ? {
+              dx: -620 + Math.min(0, vxBoost),
+              dy: 30 + vyBoost * 0.35,
+              rotZ: -20,
+              rotY: -18,
+              rotX: clamp(-vyBoost * 0.03, -6, 6),
+            }
           : rating === "good"
-            ? { dx: 560 + Math.max(0, vxBoost), dy: 38 + vyBoost * 0.4, rot: 18 }
+            ? {
+                dx: 620 + Math.max(0, vxBoost),
+                dy: 30 + vyBoost * 0.35,
+                rotZ: 20,
+                rotY: 18,
+                rotX: clamp(-vyBoost * 0.03, -6, 6),
+              }
             : rating === "easy"
-              ? { dx: vxBoost * 0.35, dy: -460 + Math.min(0, vyBoost), rot: vxBoost * 0.03 }
-              : { dx: vxBoost * 0.35, dy: 460 + Math.max(0, vyBoost), rot: -vxBoost * 0.02 };
+              ? {
+                  dx: vxBoost * 0.4,
+                  dy: -520 + Math.min(0, vyBoost),
+                  rotZ: clamp(vxBoost * 0.035, -8, 8),
+                  rotY: clamp(vxBoost * 0.035, -8, 8),
+                  rotX: 20,
+                }
+              : {
+                  dx: vxBoost * 0.4,
+                  dy: 520 + Math.max(0, vyBoost),
+                  rotZ: clamp(-vxBoost * 0.025, -8, 8),
+                  rotY: clamp(vxBoost * 0.025, -8, 8),
+                  rotX: -20,
+                };
       setExiting({ rating, ...vector });
       setDrag({ active: false, dx: 0, dy: 0, grabY: 0 });
-      window.setTimeout(() => {
+      exitTimerRef.current = window.setTimeout(() => {
+        exitTimerRef.current = null;
         onGrade(rating);
-      }, 220);
+      }, 250);
     },
-    [disabled, exiting, onGrade]
+    [disabled, exiting, onGrade, clearExitTimer]
   );
 
   // Keyboard grading when flipped: Arrows, 1/2/3/4, and j/k/l/;
@@ -345,6 +388,7 @@ export function Flashcard({
       }
 
       state.dragging = true;
+      window.getSelection()?.removeAllRanges();
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -392,12 +436,26 @@ export function Flashcard({
     return { rating, progress };
   }, [drag, exiting, gradingMode]);
 
+  const allowUp = gradingMode === "3btn" || gradingMode === "4btn";
+  const allowDown = gradingMode === "4btn";
+  const visualDragDy =
+    drag.dy < 0
+      ? allowUp
+        ? drag.dy
+        : drag.dy * 0.34
+      : allowDown
+        ? drag.dy
+        : drag.dy * 0.34;
+
   const tx = exiting ? exiting.dx : drag.dx;
-  const ty = exiting ? exiting.dy : drag.dy;
-  const rotate = exiting
-    ? exiting.rot
-    : tx * (0.044 - drag.grabY * 0.014);
-  const dragScale = exiting ? 0.93 : drag.active ? 1.015 : 1;
+  const ty = exiting ? exiting.dy : visualDragDy;
+  const tz = exiting ? -24 : drag.active ? 18 : 0;
+  const tiltZ = exiting
+    ? exiting.rotZ
+    : clamp(tx * (0.052 - drag.grabY * 0.014), -16, 16);
+  const tiltY = exiting ? exiting.rotY : clamp(tx * 0.055, -13, 13);
+  const tiltX = exiting ? exiting.rotX : clamp(-ty * 0.08, -15, 15);
+  const dragScale = exiting ? 0.94 : 1;
 
   const visibleButtons: GradeMeta[] = useMemo(() => {
     if (gradingMode === "2btn") {
@@ -421,76 +479,83 @@ export function Flashcard({
       <div className="card-perspective">
         <div
           key={`${card.card_id}:${instanceKey}`}
-          className={[
-            "card-draggable",
-            "card-enter",
-            isFlipped ? "is-flipped" : "is-front",
-            drag.active ? "is-dragging" : exiting ? "exit-anim" : "spring-back",
-          ].join(" ")}
-          style={{
-            transform:
-              tx !== 0 || ty !== 0 || dragScale !== 1
-                ? `translate3d(${tx}px, ${ty}px, 0) rotate(${rotate.toFixed(2)}deg) scale(${dragScale})`
-                : undefined,
-            opacity: exiting ? 0 : 1,
-          }}
-          role={!isFlipped ? "button" : undefined}
-          tabIndex={!isFlipped ? 0 : undefined}
-          aria-label={!isFlipped ? `Reveal definition for ${frontWord}` : undefined}
-          onClick={() => {
-            if (!isFlipped && !disabled) {
-              onFlip();
-            }
-          }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
+          className="card-enter-stage"
         >
-          <div className={`card-flipper ${isFlipped ? "is-flipped" : ""}`}>
-            <div className="card-face card-face-front">
-              <div className="card-front">
-                {front.mode === "sentence" && front.sentence ? (
-                  <p className="card-front-sentence">
-                    {renderHighlightedSentence(front.sentence, frontWord)}
-                  </p>
-                ) : (
-                  <h1 className="card-front-word">{frontWord}</h1>
-                )}
-              </div>
-            </div>
-
-            <div
-              className="card-face card-face-back"
-              style={{
-                borderColor:
-                  activeMeta && activeSwipe.progress > 0.25
-                    ? activeMeta.color
-                    : undefined,
-              }}
-            >
-              <CardBack card={card} imageUrls={isFlipped ? imageUrls : []} />
-
-              {/* Drag / Swipe Directional Wash + Label + FSRS Interval Preview */}
-              {isFlipped && activeMeta && activeSwipe.progress > 0.08 && (
-                <div
-                  className="drag-wash"
-                  style={{
-                    background: activeMeta.wash,
-                    opacity: Math.min(1, activeSwipe.progress * 1.15),
-                    color: activeMeta.color,
-                  }}
-                >
-                  <div className="drag-badge">
-                    <span className="drag-badge-label">{activeMeta.label}</span>
-                    {activePreview?.label && (
-                      <span className="drag-badge-interval">
-                        {activePreview.label}
-                      </span>
+          <div
+            className={[
+              "card-draggable",
+              isFlipped ? "is-flipped" : "is-front",
+              drag.active ? "is-dragging" : exiting ? "exit-anim" : "spring-back",
+            ].join(" ")}
+            style={{
+              transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz}px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) rotateZ(${tiltZ.toFixed(2)}deg) scale(${dragScale})`,
+              opacity: exiting ? 0 : 1,
+            }}
+            role={!isFlipped ? "button" : undefined}
+            tabIndex={!isFlipped ? 0 : undefined}
+            aria-label={!isFlipped ? `Reveal definition for ${frontWord}` : undefined}
+            onDragStart={(e) => e.preventDefault()}
+            onClick={() => {
+              if (!isFlipped && !disabled) {
+                onFlip();
+              }
+            }}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+          >
+            <div className={`card-flipper ${isFlipped ? "is-flipped" : ""}`}>
+              <div className="card-face card-face-front">
+                <div className="card-front">
+                  <div className="card-front-reveal">
+                    {front.mode === "sentence" && front.sentence ? (
+                      <p className="card-front-sentence">
+                        {renderHighlightedSentence(front.sentence, frontWord)}
+                      </p>
+                    ) : (
+                      <h1 className="card-front-word">{frontWord}</h1>
                     )}
                   </div>
                 </div>
-              )}
+              </div>
+
+              <div
+                className="card-face card-face-back"
+                style={{
+                  borderColor:
+                    activeMeta && activeSwipe.progress > 0.25
+                      ? activeMeta.color
+                      : undefined,
+                }}
+              >
+                <CardBack
+                  card={card}
+                  isFlipped={isFlipped}
+                  isDragging={drag.active || Boolean(exiting)}
+                />
+
+                {/* Drag / Swipe Directional Wash + Label + FSRS Interval Preview */}
+                {isFlipped && activeMeta && activeSwipe.progress > 0.08 && (
+                  <div
+                    className="drag-wash"
+                    style={{
+                      background: activeMeta.wash,
+                      opacity: Math.min(1, activeSwipe.progress * 1.15),
+                      color: activeMeta.color,
+                    }}
+                  >
+                    <div className="drag-badge">
+                      <span className="drag-badge-label">{activeMeta.label}</span>
+                      {!isPlacement && activePreview?.label && (
+                        <span className="drag-badge-interval">
+                          {activePreview.label}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -498,7 +563,11 @@ export function Flashcard({
 
       {/* Subtle accessible grade controls below flipped card */}
       {isFlipped && (
-        <div className="grade-bar" role="group" aria-label="Grade recall">
+        <div
+          className={`grade-bar ${exiting ? "is-exiting" : ""}`}
+          role="group"
+          aria-label="Grade recall"
+        >
           {visibleButtons.map((btn) => {
             const preview = intervalPreviews[btn.rating];
             return (
@@ -513,9 +582,11 @@ export function Flashcard({
                   <span>{btn.label}</span>
                   <span className="grade-btn-key">{btn.keyHint}</span>
                 </span>
-                <span className="grade-btn-interval">
-                  {preview?.label ?? "\u00A0"}
-                </span>
+                {!isPlacement && (
+                  <span className="grade-btn-interval">
+                    {preview?.label ?? "\u00A0"}
+                  </span>
+                )}
               </button>
             );
           })}

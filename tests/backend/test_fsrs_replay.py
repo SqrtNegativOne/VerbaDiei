@@ -197,19 +197,22 @@ class TestPlacementCarryover:
         assert state.retrievability(T0 + timedelta(days=365)) == 1.0
 
     @pytest.mark.parametrize("rating", ["again", "hard"])
-    def test_placement_again_or_hard_enters_fsrs_queue_immediately(self, rating: str) -> None:
+    def test_placement_again_or_hard_is_not_scheduled_by_fsrs(self, rating: str) -> None:
         state = replay_single_card("missed-1", [ReviewEvent("missed-1", T0, rating, "placement")])
+        assert state is None
+        assert replay_all_cards([ReviewEvent("missed-1", T0, rating, "placement")]) == {}
+
+    def test_placement_miss_can_still_enter_fsrs_later_in_study(self) -> None:
+        events = [
+            ReviewEvent("w1", T0, "again", "placement"),
+            ReviewEvent("w1", T0 + timedelta(days=2), "good", "study"),
+        ]
+        state = replay_single_card("w1", events)
         assert state is not None
         assert state.status == "learning"
         assert state.fsrs_card is not None
-        assert state.due is not None
-        assert state.due > T0
         assert state.reps == 1
-        assert state.stability > 0.0
-        assert state.difficulty > 0.0
-        assert state.is_due(T0) is False
-        assert state.is_due(state.due) is True
-        assert state.is_due(state.due + timedelta(seconds=1)) is True
+        assert state.due is not None
 
     def test_placement_known_transitions_to_fsrs_if_studied_later(self) -> None:
         events = [
@@ -223,15 +226,17 @@ class TestPlacementCarryover:
         assert state.reps == 1
         assert state.due is not None
 
-    def test_existing_fsrs_card_continues_updating_on_retake_placement(self) -> None:
-        events = [
-            ReviewEvent("w1", T0, "again", "placement"),
-            ReviewEvent("w1", T0 + timedelta(minutes=10), "good", "placement"),
+    def test_existing_fsrs_card_stays_intact_on_retake_placement(self) -> None:
+        study_only = [ReviewEvent("w1", T0, "good", "study")]
+        with_retake = [
+            ReviewEvent("w1", T0, "good", "study"),
+            ReviewEvent("w1", T0 + timedelta(days=1), "again", "placement"),
         ]
-        state = replay_single_card("w1", events)
-        assert state is not None
-        assert state.fsrs_card is not None
-        assert state.reps == 2
+        before = replay_single_card("w1", study_only)
+        after = replay_single_card("w1", with_retake)
+        assert before is not None and after is not None
+        assert after == before
+        assert after.reps == 1
 
 
 class TestDesiredRetentionAndRetrievability:

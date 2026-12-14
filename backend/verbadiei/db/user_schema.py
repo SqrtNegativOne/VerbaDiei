@@ -324,6 +324,44 @@ class UserDB:
         with self._lock:
             self.conn.close()
 
+    def clear_all(self) -> None:
+        """Atomically wipe all user progress, calibration, settings, and imports."""
+        with self._lock:
+            with self.conn:
+                self.conn.execute("DELETE FROM staged_queue")
+                self.conn.execute("DELETE FROM import_sources")
+                self.conn.execute("DELETE FROM review_log")
+                self.conn.execute("DELETE FROM theta_state")
+                self.conn.execute("DELETE FROM settings")
+
+    def get_profile_stats(self) -> dict[str, Any]:
+        """Return lightweight activity metadata for profile selection cards."""
+        with self._lock:
+            rev_row = self.conn.execute(
+                """
+                SELECT COUNT(*) AS cnt, MAX(reviewed_at) AS last_reviewed_at
+                FROM review_log
+                """
+            ).fetchone()
+            theta_row = self.conn.execute(
+                """
+                SELECT placement_complete, updated_at
+                FROM theta_state
+                WHERE id = 1
+                """
+            ).fetchone()
+        review_count = int(rev_row["cnt"]) if rev_row else 0
+        last_rev = rev_row["last_reviewed_at"] if rev_row else None
+        placement_complete = bool(theta_row["placement_complete"]) if theta_row else False
+        theta_updated = theta_row["updated_at"] if theta_row else None
+        timestamps = [ts for ts in (last_rev, theta_updated) if isinstance(ts, str) and ts]
+        last_active_at = max(timestamps) if timestamps else None
+        return {
+            "review_count": review_count,
+            "placement_complete": placement_complete,
+            "last_active_at": last_active_at,
+        }
+
     # -- review_log ----------------------------------------------------------
 
     def append_review(
