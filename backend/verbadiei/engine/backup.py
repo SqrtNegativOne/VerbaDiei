@@ -9,6 +9,7 @@ from verbadiei.db.user_schema import (
     VALID_REVIEW_RATINGS,
     VALID_STAGED_STATUSES,
     UserDB,
+    UserSettings,
 )
 
 BACKUP_SCHEMA_VERSION = 1
@@ -53,6 +54,13 @@ def _validate_backup_payload(payload: dict[str, Any]) -> None:
 
     if "settings" not in payload or not isinstance(payload["settings"], dict):
         raise ValueError("Backup field 'settings' must be a JSON object.")
+
+    known_defaults = UserSettings().to_dict()
+    merged_settings = dict(known_defaults)
+    for k, v in payload["settings"].items():
+        if k in known_defaults:
+            merged_settings[k] = v
+    UserSettings.from_dict(merged_settings)
 
     seen_review_ids: set[int] = set()
     for idx, entry in enumerate(payload["review_log"]):

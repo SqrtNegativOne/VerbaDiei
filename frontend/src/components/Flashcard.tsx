@@ -414,6 +414,8 @@ export function Flashcard({
     ? intervalPreviews[activeSwipe.rating]
     : undefined;
 
+  const frontWord = front.word || card.display_word || card.lemma;
+
   return (
     <div className="card-viewport">
       <div className="card-perspective">
@@ -434,7 +436,7 @@ export function Flashcard({
           }}
           role={!isFlipped ? "button" : undefined}
           tabIndex={!isFlipped ? 0 : undefined}
-          aria-label={!isFlipped ? `Reveal definition for ${front.word}` : undefined}
+          aria-label={!isFlipped ? `Reveal definition for ${frontWord}` : undefined}
           onClick={() => {
             if (!isFlipped && !disabled) {
               onFlip();
@@ -450,10 +452,10 @@ export function Flashcard({
               <div className="card-front">
                 {front.mode === "sentence" && front.sentence ? (
                   <p className="card-front-sentence">
-                    {renderHighlightedSentence(front.sentence, front.word)}
+                    {renderHighlightedSentence(front.sentence, frontWord)}
                   </p>
                 ) : (
-                  <h1 className="card-front-word">{front.word}</h1>
+                  <h1 className="card-front-word">{frontWord}</h1>
                 )}
               </div>
             </div>

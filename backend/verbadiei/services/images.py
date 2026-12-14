@@ -246,6 +246,7 @@ class ImageService:
         request_timeout: float = 7.0,
         empty_cache_ttl_seconds: float = 86400.0,
         error_cache_ttl_seconds: float = 600.0,
+        min_concreteness: float | None = None,
     ) -> None:
         self.catalog_db = catalog_db
         self.config = config
@@ -254,6 +255,11 @@ class ImageService:
         self.request_timeout = float(request_timeout)
         self.empty_cache_ttl_seconds = float(empty_cache_ttl_seconds)
         self.error_cache_ttl_seconds = float(error_cache_ttl_seconds)
+        self.min_concreteness = float(
+            min_concreteness
+            if min_concreteness is not None
+            else config.image_min_concreteness
+        )
         self._locks: dict[str, asyncio.Lock] = {}
 
     def _user_agent(self) -> str:
@@ -796,6 +802,13 @@ class ImageService:
 
             card = self.catalog_db.get_card(card_id)
             if card is None:
+                return []
+
+            # Skip abstract words when Brysbaert concreteness rating is known and low
+            if (
+                card.concreteness is not None
+                and card.concreteness < self.min_concreteness
+            ):
                 return []
 
             senses = self.catalog_db.get_senses(card_id)

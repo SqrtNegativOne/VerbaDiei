@@ -40,6 +40,7 @@ class AppConfig:
     pexels_api_key: str | None = None
     unsplash_access_key: str | None = None
     image_user_agent: str | None = None
+    image_min_concreteness: float = 3.0
 
     # Catalog pipeline & sense clustering (SPEC.md §3 & §9)
     prevalence_z_min: float = -1.0

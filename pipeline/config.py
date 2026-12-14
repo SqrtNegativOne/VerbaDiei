@@ -21,16 +21,16 @@ class PipelineConfig:
     z_min: float = -1.0
 
     # 3-stage sense clustering (SPEC.md §3.3)
-    sense_merge_threshold: float = 0.65
+    sense_merge_threshold: float = 0.72
     max_senses_per_cluster: int = 4
 
     # Near-synonym neighbor graph (SPEC.md §3.4)
-    neighbor_sim_threshold: float = 0.72
+    neighbor_sim_threshold: float = 0.78
     neighbor_top_k: int = 10
     neighbor_chunk_size: int = 2000
 
     # GPU / CPU embedding configuration
-    embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_model: str = "BAAI/bge-base-en-v1.5"
     embedding_batch_size: int = 256
     device: str = "auto"
 
@@ -39,6 +39,8 @@ class PipelineConfig:
 
     # Pseudoword generation across prevalence bands (SPEC.md §3.5 & §4.3)
     pseudowords_per_band: int = 100
+    ecp_min_false_alarm: float = 0.04
+    ecp_max_false_alarm: float = 0.35
 
     def __post_init__(self) -> None:
         if not (-1.0 <= self.sense_merge_threshold <= 1.0):
@@ -72,4 +74,8 @@ class PipelineConfig:
         if self.pseudowords_per_band < 0:
             raise ValueError(
                 f"pseudowords_per_band must be >= 0, got {self.pseudowords_per_band}"
+            )
+        if not (0.0 <= self.ecp_min_false_alarm <= self.ecp_max_false_alarm <= 1.0):
+            raise ValueError(
+                f"ecp false alarm bounds invalid: [{self.ecp_min_false_alarm}, {self.ecp_max_false_alarm}]"
             )

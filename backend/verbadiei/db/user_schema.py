@@ -6,10 +6,16 @@ import json
 import sqlite3
 import threading
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+
+from verbadiei.domains import TECHNICAL_DOMAINS, VALID_TECHNICAL_DOMAIN_IDS
+
+_TECHNICAL_DOMAIN_ORDER: dict[str, int] = {
+    d.id: i for i, d in enumerate(TECHNICAL_DOMAINS)
+}
 
 BudgetMode = Literal["new_per_day", "total_per_day", "minutes_per_day"]
 GradingMode = Literal["2btn", "3btn", "4btn"]
@@ -123,6 +129,29 @@ class ThetaStateRecord:
     updated_at: str
 
 
+def _validate_technical_domains(raw: Any) -> list[str]:
+    if not isinstance(raw, (list, tuple)):
+        raise ValueError(
+            f"allowed_technical_domains must be a list of domain IDs, got {type(raw).__name__}"
+        )
+    cleaned: list[str] = []
+    invalid: list[Any] = []
+    for item in raw:
+        if not isinstance(item, str):
+            invalid.append(item)
+            continue
+        slug = item.strip()
+        if slug not in VALID_TECHNICAL_DOMAIN_IDS:
+            invalid.append(item)
+            continue
+        cleaned.append(slug)
+    if invalid:
+        raise ValueError(
+            f"Invalid allowed_technical_domains entry(s): {invalid!r}"
+        )
+    return sorted(set(cleaned), key=lambda d_id: _TECHNICAL_DOMAIN_ORDER[d_id])
+
+
 @dataclass(frozen=True)
 class UserSettings:
     """User-configurable runtime settings (SPEC.md §5 & §7.4)."""
@@ -132,6 +161,8 @@ class UserSettings:
     desired_retention: float = 0.90
     grading_mode: GradingMode = "2btn"
     placement_pseudowords: bool = True
+    allowed_technical_domains: list[str] = field(default_factory=list)
+    post_placement_setup_done: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -163,12 +194,31 @@ class UserSettings:
             data.get("placement_pseudowords", defaults.placement_pseudowords)
         )
 
+        if "allowed_technical_domains" in data:
+            allowed_technical_domains = _validate_technical_domains(
+                data["allowed_technical_domains"]
+            )
+        else:
+            allowed_technical_domains = list(defaults.allowed_technical_domains)
+
+        if "post_placement_setup_done" in data:
+            raw_setup_done = data["post_placement_setup_done"]
+            if not isinstance(raw_setup_done, bool):
+                raise ValueError(
+                    f"post_placement_setup_done must be a boolean, got {raw_setup_done!r}"
+                )
+            post_placement_setup_done = raw_setup_done
+        else:
+            post_placement_setup_done = defaults.post_placement_setup_done
+
         return cls(
             budget_mode=budget_mode,
             budget_target=budget_target,
             desired_retention=desired_retention,
             grading_mode=grading_mode,
             placement_pseudowords=placement_pseudowords,
+            allowed_technical_domains=allowed_technical_domains,
+            post_placement_setup_done=post_placement_setup_done,
         )
 
 
@@ -454,6 +504,15 @@ class UserDB:
                         )
             return validated
 
+    def has_setting(self, key: str) -> bool:
+        """Return True if `key` has been explicitly persisted in the settings table."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT 1 FROM settings WHERE key = ?",
+                (key,),
+            ).fetchone()
+        return row is not None
+
     def get_setting_raw(self, key: str, default: Any = None) -> Any:
         with self._lock:
             row = self.conn.execute(
@@ -708,7 +767,7 @@ class UserDB:
         for k, v in settings_map.items():
             if k in known_defaults:
                 merged_settings[k] = v
-        UserSettings.from_dict(merged_settings)
+        validated_settings = UserSettings.from_dict(merged_settings).to_dict()
 
         with self._lock:
             try:
@@ -764,9 +823,10 @@ class UserDB:
                         )
 
                     for k, v in settings_map.items():
+                        stored_val = validated_settings[k] if k in known_defaults else v
                         self.conn.execute(
                             "INSERT INTO settings (key, value_json) VALUES (?, ?)",
-                            (str(k), json.dumps(v)),
+                            (str(k), json.dumps(stored_val)),
                         )
 
                     for s in sources:

@@ -262,16 +262,51 @@ def test_settings_patch_grading_modes_and_validation(tmp_path: Path) -> None:
     app = create_app(cfg)
 
     with TestClient(app) as client:
-        # Default settings per SPEC.md §7.4
+        # Default settings per SPEC.md §7.4 + v2 extensions
         initial = client.get("/api/settings")
         assert initial.status_code == 200
-        assert initial.json() == {
-            "budget_mode": "new_per_day",
-            "budget_target": 15,
-            "desired_retention": 0.9,
-            "grading_mode": "2btn",
-            "placement_pseudowords": True,
-        }
+        initial_data = initial.json()
+        assert initial_data["budget_mode"] == "new_per_day"
+        assert initial_data["budget_target"] == 15
+        assert initial_data["desired_retention"] == 0.9
+        assert initial_data["grading_mode"] == "2btn"
+        assert initial_data["placement_pseudowords"] is True
+        assert initial_data["allowed_technical_domains"] == []
+        assert initial_data["post_placement_setup_done"] is False
+        assert len(initial_data["available_technical_domains"]) == 12
+        assert initial_data["level_profile"] is not None
+        assert initial_data["level_profile"]["placement_complete"] is False
+
+        # Technical domain settings validate, deduplicate, and preserve canonical order
+        p_dom = client.patch(
+            "/api/settings",
+            json={
+                "allowed_technical_domains": [
+                    "law_government",
+                    "biology_medicine",
+                    "law_government",
+                ],
+                "post_placement_setup_done": True,
+            },
+        )
+        assert p_dom.status_code == 200
+        assert p_dom.json()["allowed_technical_domains"] == [
+            "biology_medicine",
+            "law_government",
+        ]
+        assert p_dom.json()["post_placement_setup_done"] is True
+        # Reset back to empty for rest of test
+        client.patch(
+            "/api/settings",
+            json={"allowed_technical_domains": [], "post_placement_setup_done": False},
+        )
+        assert (
+            client.patch(
+                "/api/settings",
+                json={"allowed_technical_domains": ["not_a_real_domain"]},
+            ).status_code
+            == 400
+        )
 
         # Switch to 3btn and disable pseudowords
         p1 = client.patch(
@@ -651,3 +686,79 @@ def test_undo_redo_flags_and_roundtrip(tmp_path: Path) -> None:
             json={"kind": "card", "card_id": nxt["card"]["card_id"], "rating": "again"},
         )
         assert client.get("/api/next-card").json()["can_redo"] is False
+
+
+def test_level_session_summary_and_post_placement_setup_api(tmp_path: Path) -> None:
+    cfg = _make_test_config(tmp_path)
+    app = create_app(cfg)
+
+    with TestClient(app) as client:
+        # Before placement: needs_post_placement_setup is False
+        nc_place = client.get("/api/next-card").json()
+        assert nc_place["context"] == "placement"
+        assert nc_place["needs_post_placement_setup"] is False
+        assert nc_place["card"]["display_word"] == nc_place["card"]["lemma"]
+        assert isinstance(nc_place["card"]["technical_domains"], list)
+        assert isinstance(nc_place["card"]["notable_forms"], list)
+        assert isinstance(nc_place["card"]["alt_spellings"], list)
+
+        # Level endpoint works pre-placement
+        lvl0 = client.get("/api/level")
+        assert lvl0.status_code == 200
+        lvl0_data = lvl0.json()
+        assert lvl0_data["placement_complete"] is False
+        assert 0 <= lvl0_data["estimated_vocab_size"] <= 62000
+
+        # Complete placement
+        client.patch("/api/settings", json={"placement_pseudowords": False})
+        _complete_placement(client, miss_first_real=False)
+
+        # Right after placement completes (no study reviews yet): needs_post_placement_setup is True
+        nc_after = client.get("/api/next-card").json()
+        assert nc_after["context"] == "study"
+        assert nc_after["needs_post_placement_setup"] is True
+
+        # Completing setup clears the flag
+        patch_done = client.patch(
+            "/api/settings",
+            json={"post_placement_setup_done": True, "allowed_technical_domains": ["mathematics"]},
+        )
+        assert patch_done.status_code == 200
+        assert patch_done.json()["post_placement_setup_done"] is True
+        assert patch_done.json()["allowed_technical_domains"] == ["mathematics"]
+        assert client.get("/api/next-card").json()["needs_post_placement_setup"] is False
+
+        # Grade one study card and inspect /api/level & /api/stats/session-summary
+        study_nc = client.get("/api/next-card").json()
+        assert study_nc["status"] == "card"
+        client.post(
+            "/api/grade",
+            json={
+                "kind": "card",
+                "card_id": study_nc["card"]["card_id"],
+                "rating": "good",
+                "duration_ms": 4200,
+            },
+        )
+
+        lvl1 = client.get("/api/level").json()
+        assert lvl1["placement_complete"] is True
+        assert lvl1["comparison_mode"] in ("native", "non_native")
+        assert "Ahead of ~" in lvl1["comparison_headline"]
+
+        summary_resp = client.get("/api/stats/session-summary")
+        assert summary_resp.status_code == 200
+        summary = summary_resp.json()
+        assert summary["today_reviews"] == 1
+        assert summary["today_new_words"] == 1
+        assert summary["today_accuracy"] == pytest.approx(1.0)
+        assert summary["today_study_seconds"] == 4
+        assert summary["streak_days"] == 1
+        assert summary["days_active"] == 1
+        assert summary["vocab_gain_week"] is None
+        assert summary["vocab_gain_month"] is None
+        assert len(summary["history"]) == 1
+
+        # Retake placement resets post_placement_setup_done back to False
+        client.post("/api/placement/retake")
+        assert client.get("/api/settings").json()["post_placement_setup_done"] is False

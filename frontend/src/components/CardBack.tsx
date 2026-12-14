@@ -112,11 +112,35 @@ export function CardBack({ card, imageUrls }: CardBackProps) {
       {/* Dense, crisp dictionary entry */}
       <div className="card-back-content">
         <header className="dict-header">
-          <h1 className="dict-lemma">{card.lemma}</h1>
-          <div className="dict-meta">
-            {card.pos && <span className="dict-pos">{card.pos}</span>}
-            {card.ipa && <span className="dict-ipa">{card.ipa}</span>}
+          <div className="dict-header-main">
+            <h1 className="dict-lemma">{card.display_word || card.lemma}</h1>
+            <div className="dict-meta">
+              {card.pos && <span className="dict-pos">{card.pos}</span>}
+              {card.ipa && <span className="dict-ipa">{card.ipa}</span>}
+            </div>
           </div>
+
+          {((card.notable_forms && card.notable_forms.length > 0) ||
+            (card.alt_spellings && card.alt_spellings.length > 0)) && (
+            <div className="dict-forms-row">
+              {card.notable_forms && card.notable_forms.length > 0 && (
+                <span className="dict-forms-item">
+                  <span className="dict-forms-label">Forms:</span>{" "}
+                  <span className="dict-forms-values">
+                    {card.notable_forms.join(" · ")}
+                  </span>
+                </span>
+              )}
+              {card.alt_spellings && card.alt_spellings.length > 0 && (
+                <span className="dict-forms-item">
+                  <span className="dict-forms-label">Also:</span>{" "}
+                  <span className="dict-forms-values">
+                    {card.alt_spellings.join(" · ")}
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
         </header>
 
         <div className="dict-scroll">

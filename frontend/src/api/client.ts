@@ -12,12 +12,14 @@ import type {
   PlacementPriorResponse,
   PriorSamplesResponse,
   RankingMode,
+  RedoResponse,
   RetakePlacementResponse,
+  SessionSummaryResponse,
   SettingsOut,
   SettingsPatchRequest,
   TopicsResponse,
   UndoResponse,
-  RedoResponse,
+  UserLevelProfileOut,
 } from "../types/api";
 
 export class ApiError extends Error {
@@ -136,6 +138,20 @@ export async function fetchSettings(): Promise<SettingsOut> {
     headers: { Accept: "application/json" },
   });
   return parseResponse<SettingsOut>(res);
+}
+
+export async function fetchLevelProfile(): Promise<UserLevelProfileOut> {
+  const res = await fetch("/api/level", {
+    headers: { Accept: "application/json" },
+  });
+  return parseResponse<UserLevelProfileOut>(res);
+}
+
+export async function fetchSessionSummary(): Promise<SessionSummaryResponse> {
+  const res = await fetch("/api/stats/session-summary", {
+    headers: { Accept: "application/json" },
+  });
+  return parseResponse<SessionSummaryResponse>(res);
 }
 
 export async function updateSettings(

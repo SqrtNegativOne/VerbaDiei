@@ -545,3 +545,81 @@ class TestConcurrencyAndEncoding:
             cached = svc.get_cached_images(card_id)
             assert len(cached) == 1
             assert cached[0].url == "/api/images/ice%20cream%23noun%23e1%23c1/0"
+
+
+class TestConcretenessGating:
+    async def test_abstract_word_skipped_with_zero_network_calls(
+        self, tmp_path: Path
+    ) -> None:
+        import sqlite3
+        from verbadiei.db.catalog_schema import init_catalog_schema
+
+        cat_path = tmp_path / "conc_cat.sqlite"
+        conn = sqlite3.connect(str(cat_path))
+        init_catalog_schema(conn)
+        conn.executemany(
+            """
+            INSERT INTO cards (
+                card_id, lemma, pos, etymology_num, cluster_idx,
+                prevalence_z, zipf, importance, concreteness
+            ) VALUES (?, ?, ?, 1, 1, 0.5, 4.0, 0.5, ?)
+            """,
+            [
+                ("abstract#noun#e1#c1", "abstract", "noun", 2.1),
+                ("concrete#noun#e1#c1", "concrete", "noun", 4.6),
+                ("unrated#noun#e1#c1", "unrated", "noun", None),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO senses (sense_id, card_id, sense_order, gloss) VALUES (?, ?, 1, ?)",
+            [
+                ("s1", "abstract#noun#e1#c1", "A purely abstract idea."),
+                ("s2", "concrete#noun#e1#c1", "A solid stone bridge."),
+                ("s3", "unrated#noun#e1#c1", "A wooden barrel."),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        calls = 0
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            url = str(request.url)
+            if url.startswith(WIKIMEDIA_API_URL):
+                pages = dict(
+                    [
+                        _wikimedia_page(
+                            101,
+                            1,
+                            "File:Bridge_photo.jpg",
+                            "image/jpeg",
+                            "https://upload.wikimedia.org/thumb/bridge.jpg",
+                        )
+                    ]
+                )
+                return httpx.Response(200, json={"query": {"pages": pages}})
+            return httpx.Response(
+                200, content=FAKE_JPEG, headers={"content-type": "image/jpeg"}
+            )
+
+        cfg = _make_config(tmp_path, cat_path)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            with CatalogDB(cat_path, read_only=True) as cat:
+                svc = ImageService(cat, cfg, http_client=client)
+
+                # Abstract word (concreteness=2.1 < 3.0) -> [] with zero network calls
+                assert await svc.get_or_fetch_images("abstract#noun#e1#c1") == []
+                assert calls == 0
+
+                # Concrete word (concreteness=4.6 >= 3.0) -> fetches normally
+                concrete_imgs = await svc.get_or_fetch_images("concrete#noun#e1#c1")
+                assert len(concrete_imgs) == 1
+                assert calls >= 1
+
+                # Unrated word (concreteness=None) -> allowed & fetches normally
+                calls_before = calls
+                unrated_imgs = await svc.get_or_fetch_images("unrated#noun#e1#c1")
+                assert len(unrated_imgs) == 1
+                assert calls > calls_before

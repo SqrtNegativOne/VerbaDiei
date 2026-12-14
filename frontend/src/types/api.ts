@@ -21,6 +21,7 @@ export interface SenseOut {
 export interface CardOut {
   card_id: string;
   lemma: string;
+  display_word: string;
   pos: string;
   etymology_num: number;
   cluster_idx: number;
@@ -31,6 +32,11 @@ export interface CardOut {
   unlock_after_card_id: string | null;
   senses: SenseOut[];
   topics: string[];
+  technical_domains: string[];
+  notable_forms: string[];
+  alt_spellings: string[];
+  is_imputed: boolean;
+  concreteness: number | null;
 }
 
 export interface CardFrontOut {
@@ -87,6 +93,7 @@ export interface NextCardResponse {
   can_keep_studying: boolean;
   can_undo: boolean;
   can_redo: boolean;
+  needs_post_placement_setup: boolean;
 }
 
 export interface GradeCardRequest {
@@ -244,15 +251,85 @@ export interface DeleteImportSourceResponse {
   removed_count: number;
 }
 
+export interface TechnicalDomainOptionOut {
+  id: string;
+  label: string;
+  description: string;
+  card_count: number;
+}
+
+export interface UserLevelProfileOut {
+  theta_mean: number;
+  theta_sd: number;
+  placement_complete: boolean;
+  tier_short: string;
+  tier_title: string;
+  tier_certs: string;
+  estimated_vocab_size: number;
+  native_percentile: number;
+  l2_percentile: number;
+  comparison_mode: "native" | "non_native";
+  comparison_headline: string;
+}
+
+export interface RarestWordHighlightOut {
+  card_id: string;
+  word: string;
+  pos: string;
+  gloss: string;
+  prevalence_z: number;
+  percent_known: number;
+  headline: string;
+}
+
+export interface DailyHistoryPointOut {
+  date: string;
+  reviews: number;
+  new_words: number;
+  accuracy: number;
+  estimated_vocab_size: number;
+  theta_mean: number;
+}
+
+export interface SessionSummaryResponse {
+  level: UserLevelProfileOut;
+  today_reviews: number;
+  today_new_words: number;
+  today_accuracy: number;
+  today_study_seconds: number;
+  streak_days: number;
+  days_active: number;
+  vocab_gain_today: number;
+  vocab_gain_week: number | null;
+  vocab_gain_month: number | null;
+  theta_gain_today: number;
+  theta_gain_week: number | null;
+  theta_gain_month: number | null;
+  rarest_word_today: RarestWordHighlightOut | null;
+  history: DailyHistoryPointOut[];
+}
+
 export interface SettingsOut {
   budget_mode: BudgetMode;
   budget_target: number;
   desired_retention: number;
   grading_mode: GradingMode;
   placement_pseudowords: boolean;
+  allowed_technical_domains: string[];
+  available_technical_domains: TechnicalDomainOptionOut[];
+  post_placement_setup_done: boolean;
+  level_profile: UserLevelProfileOut | null;
 }
 
-export type SettingsPatchRequest = Partial<SettingsOut>;
+export interface SettingsPatchRequest {
+  budget_mode?: BudgetMode;
+  budget_target?: number;
+  desired_retention?: number;
+  grading_mode?: GradingMode;
+  placement_pseudowords?: boolean;
+  allowed_technical_domains?: string[];
+  post_placement_setup_done?: boolean;
+}
 
 export interface ImportBackupResponse {
   ok: boolean;

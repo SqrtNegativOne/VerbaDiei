@@ -389,3 +389,151 @@ class TestTXTProperNounsExclusionsAndLifecycle:
                     p_know_fn=_p_know_from_prevalence,
                     target_coverage=150.0,
                 )
+
+
+class TestSpacyNERAndPOSDisambiguation:
+    def _build_disambig_catalog(self, path: Path) -> None:
+        import sqlite3
+        from verbadiei.db.catalog_schema import init_catalog_schema
+
+        conn = sqlite3.connect(str(path))
+        init_catalog_schema(conn)
+        cards = [
+            ("baker#noun#e1#c1", "baker", "noun", 1, 1, 1.8, 4.5, 0.6),
+            ("smith#noun#e1#c1", "smith", "noun", 1, 1, 1.6, 4.3, 0.55),
+            ("leave#verb#e1#c1", "leave", "verb", 1, 1, 2.2, 5.8, 0.9),
+            ("left#adj#e1#c1", "left", "adj", 1, 1, 2.1, 5.5, 0.85),
+            ("rise#verb#e1#c1", "rise", "verb", 1, 1, 2.0, 5.2, 0.8),
+            ("rose#noun#e1#c1", "rose", "noun", 1, 1, 1.9, 5.0, 0.75),
+            ("abandon#verb#e1#c1", "abandon", "verb", 1, 1, 1.5, 4.6, 0.7),
+            ("abandoned#adj#e1#c1", "abandoned", "adj", 1, 1, 1.4, 4.4, 0.65),
+            ("estoppel#noun#e1#c1", "estoppel", "noun", 1, 1, -0.64, 2.1, 0.25),
+        ]
+        conn.executemany(
+            """
+            INSERT INTO cards (
+                card_id, lemma, pos, etymology_num, cluster_idx,
+                prevalence_z, zipf, importance
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            cards,
+        )
+        for cid, lem, _, _, _, _, _, _ in cards:
+            conn.execute(
+                "INSERT INTO senses (sense_id, card_id, sense_order, gloss) VALUES (?, ?, 1, ?)",
+                (f"{cid}#s1", cid, f"Gloss for {lem}."),
+            )
+        conn.executemany(
+            "INSERT INTO inflections (form, lemma) VALUES (?, ?)",
+            [
+                ("left", "leave"),
+                ("left", "left"),
+                ("rose", "rise"),
+                ("rose", "rose"),
+                ("abandoned", "abandon"),
+                ("abandoned", "abandoned"),
+                ("bakers", "baker"),
+                ("smiths", "smith"),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+    def test_proper_nouns_after_titles_excluded_even_when_common_lemmas(
+        self, tmp_path: Path
+    ) -> None:
+        cat_path = tmp_path / "ner_cat.sqlite"
+        self._build_disambig_catalog(cat_path)
+        text = (
+            "Dr. Smith met Mr. Baker in the courtroom. "
+            "Dr. Smith and Mr. Baker argued about estoppel while Prof. Baker listened."
+        )
+        with CatalogDB(cat_path, read_only=True) as cat, UserDB(tmp_path / "user.sqlite") as user:
+            svc = ImportService(cat, user)
+            preview = svc.preview_document(
+                "titles.txt",
+                text.encode("utf-8"),
+                p_know_fn=_p_know_from_prevalence,
+            )
+            found = {c.lemma for c in preview.candidates}
+            assert "estoppel" in found
+            assert "smith" not in found
+            assert "baker" not in found
+
+    def test_pos_disambiguation_for_left_rose_and_abandoned(
+        self, tmp_path: Path
+    ) -> None:
+        cat_path = tmp_path / "pos_cat.sqlite"
+        self._build_disambig_catalog(cat_path)
+
+        with CatalogDB(cat_path, read_only=True) as cat, UserDB(tmp_path / "user.sqlite") as user:
+            svc = ImportService(cat, user)
+
+            # Verb "left" -> leave; Adj "left" -> left
+            prev_leave = svc.preview_document(
+                "leave.txt",
+                b"He left his umbrella on the train and left the station.",
+                p_know_fn=_p_know_from_prevalence,
+            )
+            leave_lemmas = {c.lemma: c.count_in_text for c in prev_leave.candidates}
+            assert leave_lemmas.get("leave", 0) >= 2
+            assert "left" not in leave_lemmas
+
+            prev_left_adj = svc.preview_document(
+                "left_adj.txt",
+                b"The left side of the left road was flooded.",
+                p_know_fn=_p_know_from_prevalence,
+            )
+            left_lemmas = {c.lemma: c.count_in_text for c in prev_left_adj.candidates}
+            assert left_lemmas.get("left", 0) >= 2
+            assert "leave" not in left_lemmas
+
+            # Verb "rose" -> rise; Noun "rose" -> rose
+            prev_rise = svc.preview_document(
+                "rise.txt",
+                b"The morning sun rose high as the tide rose swiftly.",
+                p_know_fn=_p_know_from_prevalence,
+            )
+            rise_lemmas = {c.lemma: c.count_in_text for c in prev_rise.candidates}
+            assert rise_lemmas.get("rise", 0) >= 2
+            assert "rose" not in rise_lemmas
+
+            prev_rose = svc.preview_document(
+                "rose.txt",
+                b"A red rose bloomed beside the white rose.",
+                p_know_fn=_p_know_from_prevalence,
+            )
+            rose_lemmas = {c.lemma: c.count_in_text for c in prev_rose.candidates}
+            assert rose_lemmas.get("rose", 0) >= 2
+            assert "rise" not in rose_lemmas
+
+            # Verb "abandoned" -> abandon
+            prev_abandon = svc.preview_document(
+                "abandon.txt",
+                b"They abandoned the old ship in the harbor.",
+                p_know_fn=_p_know_from_prevalence,
+            )
+            ab_lemmas = {c.lemma: c.count_in_text for c in prev_abandon.candidates}
+            assert ab_lemmas.get("abandon", 0) >= 1
+
+    def test_fallback_scanner_preserves_sentence_state_after_abbreviations(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from verbadiei.services import importer as importer_mod
+
+        cat_path = tmp_path / "fb_cat.sqlite"
+        self._build_disambig_catalog(cat_path)
+        monkeypatch.setattr(importer_mod, "_get_spacy_nlp", lambda: None)
+
+        text = "Dr. Smith and Mr. Baker discussed estoppel near U.S. courts."
+        with CatalogDB(cat_path, read_only=True) as cat, UserDB(tmp_path / "user.sqlite") as user:
+            svc = ImportService(cat, user)
+            preview = svc.preview_document(
+                "fallback.txt",
+                text.encode("utf-8"),
+                p_know_fn=_p_know_from_prevalence,
+            )
+            found = {c.lemma for c in preview.candidates}
+            assert "estoppel" in found
+            assert "smith" not in found
+            assert "baker" not in found

@@ -12,6 +12,8 @@ import { Flashcard } from "./components/Flashcard";
 import { BookImportIcon, RedoIcon, SettingsIcon, UndoIcon } from "./components/Icons";
 import { ImportDrawer } from "./components/ImportDrawer";
 import { OnboardingSlider } from "./components/OnboardingSlider";
+import { PlacementTutorial } from "./components/PlacementTutorial";
+import { PostPlacementSetup } from "./components/PostPlacementSetup";
 import { PseudowordCard } from "./components/PseudowordCard";
 import { SettingsDrawer } from "./components/SettingsDrawer";
 import type { NextCardResponse, Rating, SettingsOut } from "./types/api";
@@ -36,6 +38,12 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [cardInstanceKey, setCardInstanceKey] = useState(0);
   const [gradeResetSignal, setGradeResetSignal] = useState(0);
+  const [pendingPriorGuess, setPendingPriorGuess] = useState<
+    number | null | undefined
+  >(undefined);
+  const [lastPriorGuess, setLastPriorGuess] = useState<
+    number | null | undefined
+  >(undefined);
 
   const presentedAtRef = useRef<number>(performance.now());
   const toastTimerRef = useRef<number | null>(null);
@@ -246,6 +254,8 @@ export default function App() {
 
   const handleResetSession = useCallback(() => {
     setExtraSession(false);
+    setPendingPriorGuess(undefined);
+    setLastPriorGuess(undefined);
     void loadNextCard(false);
   }, [loadNextCard]);
 
@@ -259,6 +269,7 @@ export default function App() {
       setSubmitting(true);
       try {
         await submitPlacementPrior(thetaGuess);
+        setPendingPriorGuess(undefined);
         await loadNextCard(false);
       } catch (err) {
         notify(
@@ -272,17 +283,39 @@ export default function App() {
     [submitting, loadNextCard, notify]
   );
 
+  const handlePostPlacementComplete = useCallback(
+    (updated: SettingsOut) => {
+      setNextCard((prev) =>
+        prev
+          ? {
+              ...prev,
+              grading_mode: updated.grading_mode,
+              needs_post_placement_setup: false,
+            }
+          : prev
+      );
+      void loadNextCard(false);
+    },
+    [loadNextCard]
+  );
+
   const showPriorOnboarding = Boolean(
     nextCard?.context === "placement" &&
       nextCard.placement_progress?.needs_prior_setup
   );
+  const showPlacementTutorial =
+    showPriorOnboarding && pendingPriorGuess !== undefined;
+  const showPostPlacementSetup = Boolean(
+    !showPriorOnboarding && nextCard?.needs_post_placement_setup
+  );
+  const inOnboardingFlow = showPriorOnboarding || showPostPlacementSetup;
 
   // Global keyboard shortcuts (Space/Enter flip, Z undo, I import, , settings, Esc close drawer)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const canUndoNow = Boolean(nextCard?.can_undo) && !showPriorOnboarding;
-      const canRedoNow = Boolean(nextCard?.can_redo) && !showPriorOnboarding;
+      const canUndoNow = Boolean(nextCard?.can_undo) && !inOnboardingFlow;
+      const canRedoNow = Boolean(nextCard?.can_redo) && !inOnboardingFlow;
 
       if (e.key === "Escape" && drawer !== "none") {
         e.preventDefault();
@@ -299,6 +332,9 @@ export default function App() {
             target.isContentEditable)
       );
       if (inEditable) return;
+
+      // Do not fire global shortcuts while inside PlacementTutorial or PostPlacementSetup
+      if (showPlacementTutorial || showPostPlacementSetup) return;
 
       if (e.key === ",") {
         e.preventDefault();
@@ -331,7 +367,7 @@ export default function App() {
         !isFlipped &&
         !loading &&
         !submitting &&
-        !showPriorOnboarding &&
+        !inOnboardingFlow &&
         (nextCard?.status === "card" || nextCard?.status === "pseudoword")
       ) {
         // Avoid double-triggering if a corner button is focused on Enter/Space
@@ -343,7 +379,20 @@ export default function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [drawer, isFlipped, loading, submitting, showPriorOnboarding, nextCard?.status, nextCard?.can_undo, nextCard?.can_redo, handleUndo, handleRedo]);
+  }, [
+    drawer,
+    isFlipped,
+    loading,
+    submitting,
+    inOnboardingFlow,
+    showPlacementTutorial,
+    showPostPlacementSetup,
+    nextCard?.status,
+    nextCard?.can_undo,
+    nextCard?.can_redo,
+    handleUndo,
+    handleRedo,
+  ]);
 
   const cardInteractionDisabled = submitting || drawer !== "none";
 
@@ -352,7 +401,7 @@ export default function App() {
       {/* Subtle floating corner controls */}
       <nav className="corner-bar" aria-label="Controls">
         <div className="corner-group">
-          {nextCard?.can_undo && !showPriorOnboarding && (
+          {nextCard?.can_undo && !inOnboardingFlow && (
             <button
               type="button"
               className="icon-btn tooltip-left"
@@ -364,7 +413,7 @@ export default function App() {
               <UndoIcon />
             </button>
           )}
-          {nextCard?.can_redo && !showPriorOnboarding && (
+          {nextCard?.can_redo && !inOnboardingFlow && (
             <button
               type="button"
               className="icon-btn tooltip-left"
@@ -420,16 +469,32 @@ export default function App() {
             Retry
           </button>
         </div>
+      ) : showPostPlacementSetup ? (
+        <PostPlacementSetup
+          onComplete={handlePostPlacementComplete}
+          onNotify={notify}
+        />
       ) : nextCard?.status === "done_for_today" ? (
         <DoneScreen
           canKeepStudying={nextCard.can_keep_studying}
           loading={loading}
           onKeepStudying={() => void handleKeepStudying()}
         />
+      ) : showPlacementTutorial ? (
+        <PlacementTutorial
+          submitting={submitting}
+          disabled={drawer !== "none"}
+          onBegin={() => void handleSetPlacementPrior(pendingPriorGuess)}
+          onBack={() => setPendingPriorGuess(undefined)}
+        />
       ) : showPriorOnboarding ? (
         <OnboardingSlider
           submitting={submitting}
-          onStart={(guess) => void handleSetPlacementPrior(guess)}
+          initialGuess={lastPriorGuess}
+          onStart={(guess) => {
+            setLastPriorGuess(guess);
+            setPendingPriorGuess(guess);
+          }}
         />
       ) : nextCard?.status === "pseudoword" &&
         nextCard.lure_id &&
@@ -482,7 +547,7 @@ export default function App() {
       />
 
       {/* Quiet Progress Indicator (bottom-right) */}
-      {nextCard && nextCard.status !== "done_for_today" && !showPriorOnboarding && (() => {
+      {nextCard && nextCard.status !== "done_for_today" && !inOnboardingFlow && (() => {
         if (nextCard.context === "placement" && nextCard.placement_progress) {
           const pp = nextCard.placement_progress;
           const pct = Math.round(Math.max(0, Math.min(1, pp.progress_fraction)) * 100);

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import hashlib
 import re
@@ -12,6 +12,7 @@ import numpy as np
 
 from pipeline.config import PipelineConfig
 from pipeline.sources import RawEntry, RawSense
+from verbadiei.domains import classify_technical_domains
 
 
 class Embedder(Protocol):
@@ -23,11 +24,11 @@ class Embedder(Protocol):
 
 
 class SentenceTransformerEmbedder:
-    """GPU/CPU ``sentence-transformers`` embedder (defaults to ``all-MiniLM-L6-v2``)."""
+    """GPU/CPU ``sentence-transformers`` embedder (defaults to ``BAAI/bge-base-en-v1.5``)."""
 
     def __init__(
         self,
-        model_name: str = "all-MiniLM-L6-v2",
+        model_name: str = "BAAI/bge-base-en-v1.5",
         *,
         device: str = "auto",
         batch_size: int = 256,
@@ -130,6 +131,10 @@ class ClusteredCard:
     senses: tuple[ClusteredSense, ...]
     topics: tuple[str, ...] = ()
     synonyms: tuple[str, ...] = ()
+    display_word: str | None = None
+    categories: tuple[str, ...] = ()
+    notable_forms: tuple[str, ...] = ()
+    all_senses_domain_tagged: bool = False
 
 
 @dataclass(frozen=True)
@@ -243,24 +248,34 @@ def cluster_entries(
 
     # Stage 1: merge duplicate raw records sharing (lemma, pos, etymology_num)
     # while preserving deterministic first-seen order.
+    # For display_word: prefer lowercase if any lowercase form exists, otherwise keep
+    # the capitalized display_word (e.g., "Machiavellian", "Celsius", "Boolean").
     grouped_entries: dict[tuple[str, str, int], dict] = {}
     for entry in entries:
         key = (entry.lemma, entry.pos, entry.etymology_num)
+        cand_display = entry.display_word or entry.lemma
         bucket = grouped_entries.get(key)
         if bucket is None:
             grouped_entries[key] = {
                 "lemma": entry.lemma,
+                "display_word": cand_display,
                 "pos": entry.pos,
                 "etymology_num": entry.etymology_num,
                 "ipa": entry.ipa,
                 "senses": list(entry.senses),
                 "synonyms": list(entry.synonyms),
+                "categories": list(entry.categories),
+                "notable_forms": list(entry.notable_forms),
             }
         else:
+            if cand_display == entry.lemma and bucket["display_word"] != entry.lemma:
+                bucket["display_word"] = cand_display
             if bucket["ipa"] is None and entry.ipa is not None:
                 bucket["ipa"] = entry.ipa
             bucket["senses"].extend(entry.senses)
             bucket["synonyms"].extend(entry.synonyms)
+            bucket["categories"].extend(entry.categories)
+            bucket["notable_forms"].extend(entry.notable_forms)
 
     # Stage 2: parent-gloss pre-merge per (lemma, pos, etymology_num)
     prepared: list[tuple[dict, list[_SenseGroup], int, int]] = []
@@ -309,11 +324,20 @@ def cluster_entries(
 
             flat_senses: list[ClusteredSense] = []
             topics_seen: dict[str, None] = {}
+            categories_seen: dict[str, str] = {}
+            for cat in bucket["categories"]:
+                if cat:
+                    categories_seen.setdefault(cat.lower(), cat)
             syns_seen: dict[str, None] = {
                 s: None for s in bucket["synonyms"] if s and s != lemma
             }
+            notable_seen: list[str] = []
+            for nf in bucket["notable_forms"]:
+                if nf and nf not in notable_seen and len(notable_seen) < 4:
+                    notable_seen.append(nf)
 
             sense_order = 0
+            all_senses_tagged = True
             for grp in cluster_groups:
                 for raw_s in grp.senses:
                     sense_order += 1
@@ -329,9 +353,14 @@ def cluster_entries(
                     )
                     for topic in raw_s.topics:
                         topics_seen[topic] = None
+                    for cat in raw_s.categories:
+                        if cat:
+                            categories_seen.setdefault(cat.lower(), cat)
                     for syn in raw_s.synonyms:
                         if syn and syn != lemma:
                             syns_seen[syn] = None
+                    if not classify_technical_domains(raw_s.topics, raw_s.categories):
+                        all_senses_tagged = False
 
             cards.append(
                 ClusteredCard(
@@ -345,6 +374,10 @@ def cluster_entries(
                     senses=tuple(flat_senses),
                     topics=tuple(topics_seen.keys()),
                     synonyms=tuple(syns_seen.keys()),
+                    display_word=bucket["display_word"],
+                    categories=tuple(categories_seen.values()),
+                    notable_forms=tuple(notable_seen),
+                    all_senses_domain_tagged=bool(flat_senses) and all_senses_tagged,
                 )
             )
             card_vectors.append(card_vec)
@@ -360,8 +393,11 @@ def build_neighbor_graph(
     cards: Sequence[ClusteredCard],
     card_embeddings: np.ndarray,
     config: PipelineConfig = PipelineConfig(),
+    *,
+    oewn_synsets: Mapping[str, set[str]] | None = None,
+    oewn_synsets_by_pos: Mapping[tuple[str, str], set[str]] | None = None,
 ) -> list[NeighborEdge]:
-    """Build chunked near-synonym neighbor graph + Wiktionary synonym hard edges (SPEC.md §3.4).
+    """Build chunked near-synonym neighbor graph + Wiktionary & OEWN synset hard edges.
 
     Computes cosine similarities in batches of ``config.neighbor_chunk_size`` rows
     so the full ``N x N`` similarity matrix is never materialized in memory.
@@ -478,7 +514,7 @@ def build_neighbor_graph(
                     if prev is None or sim_val > prev[0]:
                         edges[(src_id, dst_id)] = (sim_val, prev[1] if prev else False)
 
-    # 2. Union with Wiktionary explicit synonyms as symmetric hard edges
+    # 2. Union with Wiktionary explicit synonyms & OEWN synset co-members as symmetric hard edges
     # Map (lemma, pos) -> primary card index, plus fallback lemma -> primary card indices
     lemma_pos_to_idx: dict[tuple[str, str], list[int]] = {}
     lemma_to_idx: dict[str, list[int]] = {}
@@ -487,28 +523,55 @@ def build_neighbor_graph(
             lemma_pos_to_idx.setdefault((card.lemma, card.pos), []).append(idx)
             lemma_to_idx.setdefault(card.lemma, []).append(idx)
 
+    def _add_hard_syn_edge(src_idx: int, dst_idx: int) -> None:
+        if dst_idx == src_idx or cards[src_idx].lemma == cards[dst_idx].lemma:
+            return
+        raw_sim = float(np.dot(emb[src_idx], emb[dst_idx]))
+        sim_val = round(max(0.0, min(1.0, raw_sim)), 4)
+        src_id = cards[src_idx].card_id
+        dst_id = cards[dst_idx].card_id
+        for a, b in ((src_id, dst_id), (dst_id, src_id)):
+            prev = edges.get((a, b))
+            best_sim = max(sim_val, prev[0]) if prev is not None else sim_val
+            edges[(a, b)] = (best_sim, True)
+
     for src_idx, card in enumerate(cards):
-        if not card.synonyms:
-            continue
-        for syn_lemma in card.synonyms:
-            if syn_lemma == card.lemma:
-                continue
-            target_indices = lemma_pos_to_idx.get(
-                (syn_lemma, card.pos)
-            ) or lemma_to_idx.get(syn_lemma)
-            if not target_indices:
-                continue
-            for dst_idx in target_indices:
-                if dst_idx == src_idx:
+        if card.synonyms:
+            for syn_lemma in card.synonyms:
+                if syn_lemma == card.lemma:
                     continue
-                raw_sim = float(np.dot(emb[src_idx], emb[dst_idx]))
-                sim_val = round(max(0.0, min(1.0, raw_sim)), 4)
-                src_id = card.card_id
-                dst_id = cards[dst_idx].card_id
-                for a, b in ((src_id, dst_id), (dst_id, src_id)):
-                    prev = edges.get((a, b))
-                    best_sim = max(sim_val, prev[0]) if prev is not None else sim_val
-                    edges[(a, b)] = (best_sim, True)
+                target_indices = lemma_pos_to_idx.get(
+                    (syn_lemma, card.pos)
+                ) or lemma_to_idx.get(syn_lemma)
+                if not target_indices:
+                    continue
+                for dst_idx in target_indices:
+                    _add_hard_syn_edge(src_idx, dst_idx)
+
+        # OEWN synset co-member edges (prefer POS-scoped synsets when available)
+        if card.cluster_idx == 1 and (oewn_synsets_by_pos or oewn_synsets):
+            if oewn_synsets_by_pos:
+                co_members = oewn_synsets_by_pos.get((card.lemma, card.pos), ())
+                for syn_lemma in co_members:
+                    if syn_lemma == card.lemma:
+                        continue
+                    target_indices = lemma_pos_to_idx.get((syn_lemma, card.pos))
+                    if not target_indices:
+                        continue
+                    for dst_idx in target_indices:
+                        _add_hard_syn_edge(src_idx, dst_idx)
+            elif oewn_synsets:
+                co_members = oewn_synsets.get(card.lemma, ())
+                for syn_lemma in co_members:
+                    if syn_lemma == card.lemma:
+                        continue
+                    target_indices = lemma_pos_to_idx.get(
+                        (syn_lemma, card.pos)
+                    ) or lemma_to_idx.get(syn_lemma)
+                    if not target_indices:
+                        continue
+                    for dst_idx in target_indices:
+                        _add_hard_syn_edge(src_idx, dst_idx)
 
     result = [
         NeighborEdge(

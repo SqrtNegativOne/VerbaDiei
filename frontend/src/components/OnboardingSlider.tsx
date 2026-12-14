@@ -4,6 +4,7 @@ import type { PriorSampleBandOut } from "../types/api";
 
 interface OnboardingSliderProps {
   submitting: boolean;
+  initialGuess?: number | null;
   onStart: (thetaGuess: number | null) => void;
 }
 
@@ -114,9 +115,28 @@ function describePosition(pos: number): { title: string; certs: string } {
   return { title: closest.full, certs: closest.certs };
 }
 
-export function OnboardingSlider({ submitting, onStart }: OnboardingSliderProps) {
-  // Default around C2 / Native boundary
-  const [sliderPos, setSliderPos] = useState<number>(0.64);
+function thetaToPos(theta: number): number {
+  if (theta <= LANDMARKS[0].theta) return LANDMARKS[0].pos;
+  for (let i = 0; i < LANDMARKS.length - 1; i++) {
+    const a = LANDMARKS[i];
+    const b = LANDMARKS[i + 1];
+    if (theta >= a.theta && theta <= b.theta) {
+      const t = (theta - a.theta) / Math.max(b.theta - a.theta, 1e-6);
+      return a.pos + t * (b.pos - a.pos);
+    }
+  }
+  return LANDMARKS[LANDMARKS.length - 1].pos;
+}
+
+export function OnboardingSlider({
+  submitting,
+  initialGuess,
+  onStart,
+}: OnboardingSliderProps) {
+  // Default around C2 / Native boundary, or restore prior selection when returning
+  const [sliderPos, setSliderPos] = useState<number>(() =>
+    typeof initialGuess === "number" ? thetaToPos(initialGuess) : 0.64
+  );
   const [bands, setBands] = useState<PriorSampleBandOut[]>([]);
 
   useEffect(() => {

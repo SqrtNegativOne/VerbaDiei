@@ -47,15 +47,23 @@ from verbadiei.api.schemas import (
     RedoResponse,
     RetakePlacementResponse,
     SenseOut,
+    SessionSummaryResponse,
     SettingsOut,
     SettingsPatchRequest,
     StudyProgressOut,
+    TechnicalDomainOptionOut,
     TopicsResponse,
     TopicSummaryOut,
     UndoResponse,
+    UserLevelProfileOut,
 )
 from verbadiei.config import AppConfig
 from verbadiei.engine.backup import export_user_backup, import_user_backup
+from verbadiei.engine.fsrs_replay import replay_all_cards
+from verbadiei.engine.stats import (
+    compute_session_summary,
+    compute_user_level_profile,
+)
 
 
 def _project_root() -> Path:
@@ -153,6 +161,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             card_out = CardOut(
                 card_id=res.card.card_id,
                 lemma=res.card.lemma,
+                display_word=res.card.display_text,
                 pos=res.card.pos,
                 etymology_num=res.card.etymology_num,
                 cluster_idx=res.card.cluster_idx,
@@ -163,6 +172,11 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 unlock_after_card_id=res.card.unlock_after_card_id,
                 senses=[SenseOut.model_validate(s) for s in res.senses],
                 topics=list(res.topics),
+                technical_domains=list(res.technical_domains),
+                notable_forms=list(res.card.notable_forms),
+                alt_spellings=list(res.card.alt_spellings),
+                is_imputed=res.card.is_imputed,
+                concreteness=res.card.concreteness,
             )
             cached_imgs = container.image_service.get_cached_images(res.card.card_id)
             image_urls = [img.url for img in cached_imgs]
@@ -206,6 +220,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             can_keep_studying=res.can_keep_studying,
             can_undo=container.study_engine.can_undo(),
             can_redo=container.study_engine.can_redo(),
+            needs_post_placement_setup=res.needs_post_placement_setup,
         )
 
     @application.post("/api/grade", response_model=GradeResponse)
@@ -528,12 +543,68 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         )
 
     # ------------------------------------------------------------------
+    # Level Profile & Session Summary
+    # ------------------------------------------------------------------
+
+    def _compute_level_profile(container: AppContainer) -> UserLevelProfileOut:
+        settings = container.user_db.get_settings()
+        irt_state = container.study_engine.get_irt_state()
+        fsrs_states = replay_all_cards(
+            container.user_db.get_all_reviews(),
+            desired_retention=settings.desired_retention,
+        )
+        return compute_user_level_profile(
+            container.catalog_db,
+            irt_state,
+            fsrs_states,
+            irt_config=container.study_engine.irt_config,
+            desired_retention=settings.desired_retention,
+        )
+
+    def _build_settings_out(
+        container: AppContainer,
+        settings: Any,
+    ) -> SettingsOut:
+        available_domains = [
+            TechnicalDomainOptionOut(**d)
+            for d in container.study_engine.get_available_technical_domains()
+        ]
+        level_profile = _compute_level_profile(container)
+        return SettingsOut(
+            budget_mode=settings.budget_mode,
+            budget_target=settings.budget_target,
+            desired_retention=settings.desired_retention,
+            grading_mode=settings.grading_mode,
+            placement_pseudowords=settings.placement_pseudowords,
+            allowed_technical_domains=list(settings.allowed_technical_domains),
+            available_technical_domains=available_domains,
+            post_placement_setup_done=settings.post_placement_setup_done,
+            level_profile=level_profile,
+        )
+
+    @application.get("/api/level", response_model=UserLevelProfileOut)
+    def get_level_profile(
+        container: AppContainer = Depends(_get_container),
+    ) -> UserLevelProfileOut:
+        return _compute_level_profile(container)
+
+    @application.get("/api/stats/session-summary", response_model=SessionSummaryResponse)
+    def get_session_summary(
+        container: AppContainer = Depends(_get_container),
+    ) -> SessionSummaryResponse:
+        return compute_session_summary(
+            container.catalog_db,
+            container.user_db,
+            container.config,
+        )
+
+    # ------------------------------------------------------------------
     # Settings
     # ------------------------------------------------------------------
 
     @application.get("/api/settings", response_model=SettingsOut)
     def get_settings(container: AppContainer = Depends(_get_container)) -> SettingsOut:
-        return SettingsOut.model_validate(container.user_db.get_settings())
+        return _build_settings_out(container, container.user_db.get_settings())
 
     @application.patch("/api/settings", response_model=SettingsOut)
     def patch_settings(
@@ -549,7 +620,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return SettingsOut.model_validate(updated)
+        return _build_settings_out(container, updated)
 
     # ------------------------------------------------------------------
     # JSON Backup Export / Import

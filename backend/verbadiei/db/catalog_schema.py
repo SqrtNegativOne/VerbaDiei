@@ -16,6 +16,7 @@ CATALOG_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS cards (
     card_id TEXT PRIMARY KEY,
     lemma TEXT NOT NULL,
+    display_word TEXT,
     pos TEXT NOT NULL,
     etymology_num INTEGER NOT NULL DEFAULT 1,
     cluster_idx INTEGER NOT NULL DEFAULT 1,
@@ -23,12 +24,22 @@ CREATE TABLE IF NOT EXISTS cards (
     zipf REAL NOT NULL,
     importance REAL NOT NULL,
     ipa TEXT,
-    unlock_after_card_id TEXT
+    unlock_after_card_id TEXT,
+    is_imputed INTEGER NOT NULL DEFAULT 0,
+    is_technical INTEGER NOT NULL DEFAULT 0,
+    technical_domains_json TEXT NOT NULL DEFAULT '[]',
+    subtlex_cd REAL,
+    l2_prevalence REAL,
+    concreteness REAL,
+    notable_forms_json TEXT NOT NULL DEFAULT '[]',
+    alt_spellings_json TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE INDEX IF NOT EXISTS idx_cards_lemma ON cards(lemma);
 CREATE INDEX IF NOT EXISTS idx_cards_prevalence_z ON cards(prevalence_z);
 CREATE INDEX IF NOT EXISTS idx_cards_unlock_after ON cards(unlock_after_card_id);
+CREATE INDEX IF NOT EXISTS idx_cards_technical ON cards(is_technical);
+CREATE INDEX IF NOT EXISTS idx_cards_imputed ON cards(is_imputed);
 
 CREATE TABLE IF NOT EXISTS senses (
     sense_id TEXT PRIMARY KEY,
@@ -77,7 +88,8 @@ CREATE TABLE IF NOT EXISTS pseudowords (
     lure_id TEXT PRIMARY KEY,
     word TEXT NOT NULL UNIQUE,
     source_lemma TEXT NOT NULL,
-    prevalence_z REAL NOT NULL
+    prevalence_z REAL NOT NULL,
+    false_alarm_rate REAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_pseudowords_prevalence_z ON pseudowords(prevalence_z);
@@ -98,6 +110,20 @@ class CardRecord:
     importance: float
     ipa: str | None = None
     unlock_after_card_id: str | None = None
+    display_word: str | None = None
+    is_imputed: bool = False
+    is_technical: bool = False
+    technical_domains: tuple[str, ...] = ()
+    subtlex_cd: float | None = None
+    l2_prevalence: float | None = None
+    concreteness: float | None = None
+    notable_forms: tuple[str, ...] = ()
+    alt_spellings: tuple[str, ...] = ()
+
+    @property
+    def display_text(self) -> str:
+        """Canonical surface spelling preserving proper capitalization when set."""
+        return self.display_word or self.lemma
 
 
 @dataclass(frozen=True)
@@ -131,6 +157,7 @@ class PseudowordRecord:
     word: str
     source_lemma: str
     prevalence_z: float
+    false_alarm_rate: float | None = None
 
 
 @dataclass(frozen=True)
@@ -148,7 +175,29 @@ def init_catalog_schema(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def _optional_col(row: sqlite3.Row, key: str, default: Any = None) -> Any:
+    try:
+        return row[key]
+    except (IndexError, KeyError):
+        return default
+
+
+def _parse_json_tuple(raw: Any) -> tuple[str, ...]:
+    if not raw:
+        return ()
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+        if isinstance(parsed, list):
+            return tuple(str(x) for x in parsed if isinstance(x, str) and x)
+    except (TypeError, ValueError):
+        pass
+    return ()
+
+
 def _row_to_card(row: sqlite3.Row) -> CardRecord:
+    subtlex_raw = _optional_col(row, "subtlex_cd")
+    l2_raw = _optional_col(row, "l2_prevalence")
+    conc_raw = _optional_col(row, "concreteness")
     return CardRecord(
         card_id=row["card_id"],
         lemma=row["lemma"],
@@ -160,6 +209,21 @@ def _row_to_card(row: sqlite3.Row) -> CardRecord:
         importance=float(row["importance"]),
         ipa=row["ipa"],
         unlock_after_card_id=row["unlock_after_card_id"],
+        display_word=_optional_col(row, "display_word"),
+        is_imputed=bool(_optional_col(row, "is_imputed", 0)),
+        is_technical=bool(_optional_col(row, "is_technical", 0)),
+        technical_domains=_parse_json_tuple(
+            _optional_col(row, "technical_domains_json", "[]")
+        ),
+        subtlex_cd=float(subtlex_raw) if subtlex_raw is not None else None,
+        l2_prevalence=float(l2_raw) if l2_raw is not None else None,
+        concreteness=float(conc_raw) if conc_raw is not None else None,
+        notable_forms=_parse_json_tuple(
+            _optional_col(row, "notable_forms_json", "[]")
+        ),
+        alt_spellings=_parse_json_tuple(
+            _optional_col(row, "alt_spellings_json", "[]")
+        ),
     )
 
 
@@ -187,11 +251,13 @@ def _row_to_neighbor(row: sqlite3.Row) -> NeighborRecord:
 
 
 def _row_to_pseudoword(row: sqlite3.Row) -> PseudowordRecord:
+    fa_raw = _optional_col(row, "false_alarm_rate")
     return PseudowordRecord(
         lure_id=row["lure_id"],
         word=row["word"],
         source_lemma=row["source_lemma"],
         prevalence_z=float(row["prevalence_z"]),
+        false_alarm_rate=float(fa_raw) if fa_raw is not None else None,
     )
 
 
@@ -405,6 +471,23 @@ class CatalogDB:
                 (card_id,),
             ).fetchall()
             return [row["topic"] for row in rows]
+
+    def get_all_card_topics(self) -> dict[str, list[str]]:
+        """Load the full card_id -> [topic, ...] mapping in one query."""
+        result: dict[str, list[str]] = {}
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT card_id, topic FROM card_topics ORDER BY card_id ASC, topic ASC"
+            ).fetchall()
+            for row in rows:
+                result.setdefault(row["card_id"], []).append(row["topic"])
+        return result
+
+    def has_column(self, table: str, column: str) -> bool:
+        """Check whether a column exists on an existing catalog SQLite table."""
+        with self._lock:
+            rows = self.conn.execute(f"PRAGMA table_info({table})").fetchall()
+            return any(r["name"] == column for r in rows)
 
     def get_cards_by_topic(self, topic: str) -> list[CardRecord]:
         with self._lock:

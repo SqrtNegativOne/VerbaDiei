@@ -7,7 +7,7 @@ and deterministic FSRS-6 replay/preview (`fsrs_replay.py`) under a single
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import math
@@ -23,6 +23,11 @@ from verbadiei.db.catalog_schema import (
     SenseRecord,
 )
 from verbadiei.db.user_schema import ReviewLogEntry, UserDB, UserSettings
+from verbadiei.domains import (
+    TECHNICAL_DOMAINS,
+    classify_technical_domains,
+    is_card_technical,
+)
 from verbadiei.engine.fsrs_replay import (
     CardFSRSState,
     IntervalPreview,
@@ -115,6 +120,7 @@ class NextCardResult:
     card: CardRecord | None = None
     senses: list[SenseRecord] = field(default_factory=list)
     topics: list[str] = field(default_factory=list)
+    technical_domains: list[str] = field(default_factory=list)
     front: CardFront | None = None
     grading_mode: str = "2btn"
     interval_previews: dict[str, IntervalPreview] = field(default_factory=dict)
@@ -122,6 +128,7 @@ class NextCardResult:
     placement_progress: PlacementProgress | None = None
     study_progress: StudyProgress | None = None
     can_keep_studying: bool = True
+    needs_post_placement_setup: bool = False
 
 
 @dataclass(frozen=True)
@@ -184,6 +191,30 @@ def _resolve_now(now: datetime | str | None) -> datetime:
     return normalize_utc(now)
 
 
+def catalog_has_precomputed_technical(catalog_db: CatalogDB) -> bool:
+    """Return True if `cards` has the v2 `is_technical` column."""
+    return catalog_db.has_column("cards", "is_technical")
+
+
+def resolve_card_technical_info(
+    card: CardRecord,
+    card_topics_map: Mapping[str, Sequence[str]] | None,
+    *,
+    use_precomputed: bool,
+) -> tuple[bool, tuple[str, ...]]:
+    """Resolve `(is_technical, technical_domains)` for both v2 and legacy/seed catalogs."""
+    if use_precomputed:
+        return card.is_technical, card.technical_domains
+    topics = card_topics_map.get(card.card_id, ()) if card_topics_map else ()
+    domains = classify_technical_domains(topics)
+    is_tech = is_card_technical(
+        prevalence_z=card.prevalence_z,
+        domains=domains,
+        subtlex_cd=card.subtlex_cd,
+    )
+    return is_tech, domains
+
+
 def _build_card_front(
     card: CardRecord,
     senses: Sequence[SenseRecord],
@@ -195,6 +226,7 @@ def _build_card_front(
     Multi-sense cluster cards with reps >= 1 rotate across senses that carry an
     example sentence using ``(state.reps - 1) % len(senses_with_examples)``.
     """
+    display = card.display_text
     if len(senses) > 1 and state is not None and state.reps >= 1:
         with_examples = [
             s.example_sentence.strip()
@@ -205,10 +237,10 @@ def _build_card_front(
             idx = (state.reps - 1) % len(with_examples)
             return CardFront(
                 mode="sentence",
-                word=card.lemma,
+                word=display,
                 sentence=with_examples[idx],
             )
-    return CardFront(mode="word", word=card.lemma, sentence=None)
+    return CardFront(mode="word", word=display, sentence=None)
 
 
 class StudyEngine:
@@ -227,6 +259,92 @@ class StudyEngine:
         self.config = config if config is not None else AppConfig()
         self.irt_config = _irt_config_from_app(self.config)
         self._rng = rng if rng is not None else np.random.default_rng()
+        self._has_precomputed_tech: bool | None = None
+        self._card_topics_cache: dict[str, list[str]] | None = None
+        self._available_domains_cache: list[dict[str, Any]] | None = None
+
+    # -- Technical domain resolution & post-placement setup ------------------
+
+    def _catalog_has_precomputed_technical(self) -> bool:
+        if self._has_precomputed_tech is None:
+            self._has_precomputed_tech = catalog_has_precomputed_technical(
+                self.catalog_db
+            )
+        return self._has_precomputed_tech
+
+    def _get_card_topics_map(self) -> dict[str, list[str]]:
+        if self._card_topics_cache is None:
+            self._card_topics_cache = self.catalog_db.get_all_card_topics()
+        return self._card_topics_cache
+
+    def _resolve_card_technical_info(
+        self,
+        card: CardRecord,
+        card_topics_map: Mapping[str, Sequence[str]] | None = None,
+    ) -> tuple[bool, tuple[str, ...]]:
+        use_precomputed = self._catalog_has_precomputed_technical()
+        if not use_precomputed and card_topics_map is None:
+            card_topics_map = self._get_card_topics_map()
+        return resolve_card_technical_info(
+            card,
+            card_topics_map,
+            use_precomputed=use_precomputed,
+        )
+
+    def get_available_technical_domains(self) -> list[dict[str, Any]]:
+        """Return canonical technical domains with primary technical card counts."""
+        if self._available_domains_cache is not None:
+            return [dict(item) for item in self._available_domains_cache]
+
+        use_precomputed = self._catalog_has_precomputed_technical()
+        topics_map = None if use_precomputed else self._get_card_topics_map()
+        counts: dict[str, int] = {d.id: 0 for d in TECHNICAL_DOMAINS}
+        for card in self.catalog_db.get_all_primary_cards():
+            is_tech, doms = resolve_card_technical_info(
+                card, topics_map, use_precomputed=use_precomputed
+            )
+            if not is_tech:
+                continue
+            for dom_id in doms:
+                if dom_id in counts:
+                    counts[dom_id] += 1
+
+        self._available_domains_cache = [
+            {
+                "id": d.id,
+                "label": d.label,
+                "description": d.description,
+                "card_count": counts[d.id],
+            }
+            for d in TECHNICAL_DOMAINS
+        ]
+        return [dict(item) for item in self._available_domains_cache]
+
+    def needs_post_placement_setup(
+        self,
+        *,
+        irt_state: IRTState | None = None,
+        all_reviews: Sequence[ReviewLogEntry] | None = None,
+        settings: UserSettings | None = None,
+    ) -> bool:
+        """Return True when placement just finished and post-placement setup hasn't been done."""
+        state = irt_state if irt_state is not None else self.get_irt_state()
+        if not state.placement_complete:
+            return False
+
+        user_settings = (
+            settings if settings is not None else self.user_db.get_settings()
+        )
+        if not self.user_db.has_setting("post_placement_setup_done"):
+            reviews = (
+                all_reviews
+                if all_reviews is not None
+                else self.user_db.get_all_reviews()
+            )
+            if any(r.context == "study" for r in reviews):
+                return False
+            return True
+        return not user_settings.post_placement_setup_done
 
     # -- Public IRT & probability queries ------------------------------------
 
@@ -597,6 +715,7 @@ class StudyEngine:
         self.user_db.set_setting_raw(_KEY_REDO_STACK, [])
         self.user_db.set_setting_raw(_KEY_PLACEMENT_BASELINE_THETA, None)
         self.user_db.set_setting_raw(_KEY_PLACEMENT_PRIOR, None)
+        self.user_db.update_settings(post_placement_setup_done=False)
 
         fresh = initial_state(self.irt_config)
         self._save_irt_state(fresh, now_utc)
@@ -620,10 +739,11 @@ class StudyEngine:
     def get_prior_sample_bands(self) -> list[dict[str, Any]]:
         """Return representative, non-outlier catalog lemmas across theta bands for the onboarding slider."""
         primary = self.catalog_db.get_all_primary_cards()
+        use_precomputed = self._catalog_has_precomputed_technical()
+        topics_map = None if use_precomputed else self._get_card_topics_map()
         skip_suffixes = ("ly", "ness", "less", "ing", "ed", "ment", "ity", "ers")
 
-        # Prefer clean adjectives/verbs with real corpus frequency (avoids proper-noun
-        # Zipf outliers and zero-frequency morphological oddities like 'wormless').
+        # Prefer clean general-English adjectives/verbs with real corpus frequency
         preferred: dict[str, tuple[float, float]] = {}
         fallback: dict[str, tuple[float, float]] = {}
         for card in primary:
@@ -632,6 +752,13 @@ class StudyEngine:
                 continue
             if lem not in fallback:
                 fallback[lem] = (card.prevalence_z, card.zipf)
+            if card.is_imputed:
+                continue
+            is_tech, _ = resolve_card_technical_info(
+                card, topics_map, use_precomputed=use_precomputed
+            )
+            if is_tech:
+                continue
             if (
                 card.pos in ("adj", "verb")
                 and len(lem) >= 5
@@ -795,7 +922,9 @@ class StudyEngine:
                     can_keep_studying=False,
                 )
 
-        # Select next unused primary real word minimizing expected posterior entropy
+        # Select next unused primary real word minimizing expected posterior entropy.
+        # Strictly exclude imputed and technical jargon cards during placement, with
+        # graceful fallback for tiny synthetic catalogs (<20 clean candidates).
         primary_cards = self.catalog_db.get_all_primary_cards()
         seen_card_ids = {r.card_id for r in session_placement_reviews}
         unseen_cards = [c for c in primary_cards if c.card_id not in seen_card_ids]
@@ -814,13 +943,33 @@ class StudyEngine:
                 self._save_irt_state(completed_irt, now_utc)
             return None
 
+        use_precomputed = self._catalog_has_precomputed_technical()
+        topics_map = None if use_precomputed else self._get_card_topics_map()
+
+        non_imputed_unseen = [c for c in unseen_cards if not c.is_imputed]
+        clean_general_unseen = [
+            c
+            for c in non_imputed_unseen
+            if not resolve_card_technical_info(
+                c, topics_map, use_precomputed=use_precomputed
+            )[0]
+        ]
+        if len(clean_general_unseen) >= 20:
+            candidate_unseen = clean_general_unseen
+        elif non_imputed_unseen:
+            candidate_unseen = non_imputed_unseen
+        else:
+            candidate_unseen = unseen_cards
+
         # Prefer distinct lemmas within a placement session when alternatives exist
         card_map = {c.card_id: c for c in primary_cards}
         seen_lemmas = {
             card_map[cid].lemma for cid in seen_card_ids if cid in card_map
         }
-        distinct_lemma_cards = [c for c in unseen_cards if c.lemma not in seen_lemmas]
-        pool = distinct_lemma_cards if distinct_lemma_cards else unseen_cards
+        distinct_lemma_cards = [
+            c for c in candidate_unseen if c.lemma not in seen_lemmas
+        ]
+        pool = distinct_lemma_cards if distinct_lemma_cards else candidate_unseen
 
         selected_id = select_next_placement_word(
             irt_state,
@@ -833,6 +982,11 @@ class StudyEngine:
         card = card_map[selected_id]
         senses = self.catalog_db.get_senses(card.card_id)
         topics = self.catalog_db.get_topics_for_card(card.card_id)
+        _, resolved_domains = resolve_card_technical_info(
+            card,
+            {card.card_id: topics} if not use_precomputed else None,
+            use_precomputed=use_precomputed,
+        )
         fsrs_states = replay_all_cards(
             all_reviews,
             desired_retention=settings.desired_retention,
@@ -851,11 +1005,13 @@ class StudyEngine:
             card=card,
             senses=senses,
             topics=topics,
-            front=CardFront(mode="word", word=card.lemma, sentence=None),
+            technical_domains=list(resolved_domains),
+            front=CardFront(mode="word", word=card.display_text, sentence=None),
             grading_mode=settings.grading_mode,
             interval_previews=previews,
             placement_progress=progress,
             can_keep_studying=False,
+            needs_post_placement_setup=False,
         )
 
     # -- Daily study internals -----------------------------------------------
@@ -883,10 +1039,16 @@ class StudyEngine:
         )
         allow_review = bool(budget["allow_review"])
         allow_new = bool(budget["allow_new"])
+        needs_setup = self.needs_post_placement_setup(
+            irt_state=irt_state,
+            all_reviews=all_reviews,
+            settings=settings,
+        )
+        use_precomputed = self._catalog_has_precomputed_technical()
 
         prev_card = self._get_immediately_preceding_card(all_reviews)
 
-        # 1. Due FSRS reviews come first (SPEC.md §5.2 & §5.3)
+        # 1. Due FSRS reviews come first (SPEC.md §5.2 & §5.3) — always unfiltered
         due_candidates = self._get_ranked_due_cards(
             fsrs_states=fsrs_states,
             now_utc=now_utc,
@@ -903,6 +1065,11 @@ class StudyEngine:
             state = fsrs_states[chosen_due.card_id]
             senses = self.catalog_db.get_senses(chosen_due.card_id)
             topics = self.catalog_db.get_topics_for_card(chosen_due.card_id)
+            _, resolved_domains = resolve_card_technical_info(
+                chosen_due,
+                {chosen_due.card_id: topics} if not use_precomputed else None,
+                use_precomputed=use_precomputed,
+            )
             front = _build_card_front(chosen_due, senses, state)
             previews = preview_intervals(
                 state,
@@ -917,11 +1084,13 @@ class StudyEngine:
                 card=chosen_due,
                 senses=senses,
                 topics=topics,
+                technical_domains=list(resolved_domains),
                 front=front,
                 grading_mode=settings.grading_mode,
                 interval_previews=previews,
                 study_progress=study_progress,
                 can_keep_studying=True,
+                needs_post_placement_setup=needs_setup,
             )
 
         # 2. Eligible new cards fill remaining budget (staged queue -> general English)
@@ -931,10 +1100,16 @@ class StudyEngine:
                 eligible_cards=eligible_new_cards,
                 irt_state=irt_state,
                 prev_card=prev_card,
+                settings=settings,
             )
             if chosen_new is not None:
                 senses = self.catalog_db.get_senses(chosen_new.card_id)
                 topics = self.catalog_db.get_topics_for_card(chosen_new.card_id)
+                _, resolved_domains = resolve_card_technical_info(
+                    chosen_new,
+                    {chosen_new.card_id: topics} if not use_precomputed else None,
+                    use_precomputed=use_precomputed,
+                )
                 front = _build_card_front(chosen_new, senses, None)
                 previews = preview_intervals(
                     None,
@@ -949,21 +1124,27 @@ class StudyEngine:
                     card=chosen_new,
                     senses=senses,
                     topics=topics,
+                    technical_domains=list(resolved_domains),
                     front=front,
                     grading_mode=settings.grading_mode,
                     interval_previews=previews,
                     study_progress=study_progress,
                     can_keep_studying=True,
+                    needs_post_placement_setup=needs_setup,
                 )
 
         # 3. Done for today
-        can_keep_studying = bool(due_candidates or eligible_new_cards)
+        has_selectable_new = self._has_selectable_new_cards(
+            eligible_new_cards, settings=settings
+        )
+        can_keep_studying = bool(due_candidates or has_selectable_new)
         return NextCardResult(
             status="done_for_today",
             context="study",
             grading_mode=settings.grading_mode,
             study_progress=study_progress,
             can_keep_studying=can_keep_studying,
+            needs_post_placement_setup=needs_setup,
         )
 
     def _compute_daily_budget_stats(
@@ -1205,12 +1386,48 @@ class StudyEngine:
             eligible.append(card)
         return eligible
 
+    def _filter_general_study_candidates(
+        self,
+        eligible_cards: Sequence[CardRecord],
+        *,
+        settings: UserSettings,
+    ) -> list[CardRecord]:
+        """Exclude technical cards from Tier 3 general English unless opted in."""
+        allowed_domains = set(settings.allowed_technical_domains)
+        use_precomputed = self._catalog_has_precomputed_technical()
+        topics_map = None if use_precomputed else self._get_card_topics_map()
+        filtered: list[CardRecord] = []
+        for card in eligible_cards:
+            is_tech, card_domains = resolve_card_technical_info(
+                card, topics_map, use_precomputed=use_precomputed
+            )
+            if not is_tech or bool(set(card_domains) & allowed_domains):
+                filtered.append(card)
+        return filtered
+
+    def _has_selectable_new_cards(
+        self,
+        eligible_cards: Sequence[CardRecord],
+        *,
+        settings: UserSettings,
+    ) -> bool:
+        if not eligible_cards:
+            return False
+        eligible_ids = {c.card_id for c in eligible_cards}
+        staged_items = self.user_db.get_staged_queue(status="queued")
+        if any(item.card_id in eligible_ids for item in staged_items):
+            return True
+        return bool(
+            self._filter_general_study_candidates(eligible_cards, settings=settings)
+        )
+
     def _select_next_new_card(
         self,
         *,
         eligible_cards: Sequence[CardRecord],
         irt_state: IRTState,
         prev_card: CardRecord | None,
+        settings: UserSettings | None = None,
     ) -> CardRecord | None:
         """Two-stage new-card selector: staged queue first, then general English."""
         if not eligible_cards:
@@ -1218,7 +1435,7 @@ class StudyEngine:
 
         eligible_map = {c.card_id: c for c in eligible_cards}
 
-        # Stage 1: Staged Book/PDF/Domain queue (SPEC.md §6.1)
+        # Stage 1 (Tier 2): Staged Book/PDF/Domain queue (SPEC.md §6.1) — unfiltered
         staged_items = self.user_db.get_staged_queue(status="queued")
         staged_candidates = [
             eligible_map[item.card_id]
@@ -1228,17 +1445,26 @@ class StudyEngine:
         if staged_candidates:
             return self._apply_neighbor_filter(staged_candidates, prev_card)
 
-        # Stage 2: General English priority distribution with softmax (SPEC.md §6.2)
+        # Stage 2 (Tier 3): General English priority distribution with technical domain gate
+        active_settings = (
+            settings if settings is not None else self.user_db.get_settings()
+        )
+        general_cards = self._filter_general_study_candidates(
+            eligible_cards, settings=active_settings
+        )
+        if not general_cards:
+            return None
+
         p_knows = expected_p_know_batch(
             irt_state,
-            [c.prevalence_z for c in eligible_cards],
+            [c.prevalence_z for c in general_cards],
             self.irt_config,
         )
         alpha = self.config.importance_damping_alpha
         importances = np.fromiter(
-            (max(c.importance, 1e-6) ** alpha for c in eligible_cards),
+            (max(c.importance, 1e-6) ** alpha for c in general_cards),
             dtype=np.float64,
-            count=len(eligible_cards),
+            count=len(general_cards),
         )
         priorities = importances * (1.0 - p_knows)
 
@@ -1251,8 +1477,8 @@ class StudyEngine:
             filtered_top = [
                 int(i)
                 for i in top_indices
-                if eligible_cards[int(i)].card_id not in blocked_ids
-                and eligible_cards[int(i)].lemma != blocked_lemma
+                if general_cards[int(i)].card_id not in blocked_ids
+                and general_cards[int(i)].lemma != blocked_lemma
             ]
             if filtered_top:
                 pool_indices = np.asarray(filtered_top, dtype=np.intp)
@@ -1261,8 +1487,8 @@ class StudyEngine:
                 filtered_all = [
                     int(i)
                     for i in order[top_k:]
-                    if eligible_cards[int(i)].card_id not in blocked_ids
-                    and eligible_cards[int(i)].lemma != blocked_lemma
+                    if general_cards[int(i)].card_id not in blocked_ids
+                    and general_cards[int(i)].lemma != blocked_lemma
                 ]
                 if filtered_all:
                     pool_indices = np.asarray(filtered_all[:top_k], dtype=np.intp)
@@ -1272,7 +1498,7 @@ class StudyEngine:
             pool_indices = top_indices
 
         if pool_indices.size == 1:
-            return eligible_cards[int(pool_indices[0])]
+            return general_cards[int(pool_indices[0])]
 
         pool_scores = priorities[pool_indices]
         temp = max(float(self.config.new_card_softmax_temperature), 1e-6)
@@ -1285,7 +1511,7 @@ class StudyEngine:
             probs = weights / total_w
 
         picked_pos = int(self._rng.choice(pool_indices.size, p=probs))
-        return eligible_cards[int(pool_indices[picked_pos])]
+        return general_cards[int(pool_indices[picked_pos])]
 
     # -- Adjacent-card neighbor filter (SPEC.md §6.4) ------------------------
 

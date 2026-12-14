@@ -743,3 +743,263 @@ class TestContinuousCalibrationUndoAndErrors:
         finally:
             cat_db.close()
             user_db.close()
+
+
+class TestTechnicalFilteringDisplayWordAndSetup:
+    def _make_v2_domain_catalog(self, db_path: Path, *, n_general: int = 24) -> CatalogDB:
+        conn = sqlite3.connect(str(db_path))
+        init_catalog_schema(conn)
+        rows = []
+        senses = []
+        # N general English non-imputed cards spanning z = -0.8 .. +1.5
+        for i in range(n_general):
+            cid = f"gen_{i}#noun#e1#c1"
+            lem = f"genword{i}"
+            z = round(-0.8 + (2.3 * i / max(n_general - 1, 1)), 3)
+            rows.append(
+                (cid, lem, f"GenWord{i}" if i == 0 else None, "noun", 1, 1, z, 4.0, 0.15, None, 0, 0, "[]")
+            )
+            senses.append((f"s_gen_{i}", cid, 1, f"General gloss {i}."))
+
+        # Imputed card right at z = 0.0 (highest MI if not excluded!)
+        rows.append(
+            ("imp_0#noun#e1#c1", "imputedword", None, "noun", 1, 1, 0.0, 5.5, 0.99, None, 1, 0, "[]")
+        )
+        senses.append(("s_imp_0", "imp_0#noun#e1#c1", 1, "Imputed gloss."))
+
+        # Technical cards with high importance right at z = 0.0
+        rows.append(
+            (
+                "bio_0#noun#e1#c1",
+                "mitosis",
+                "Mitosis",
+                "noun",
+                1,
+                1,
+                0.0,
+                5.8,
+                0.98,
+                None,
+                0,
+                1,
+                '["biology_medicine"]',
+            )
+        )
+        senses.append(("s_bio_0", "bio_0#noun#e1#c1", 1, "Cell division process."))
+
+        rows.append(
+            (
+                "law_0#noun#e1#c1",
+                "estoppel",
+                None,
+                "noun",
+                1,
+                1,
+                0.0,
+                5.7,
+                0.97,
+                None,
+                0,
+                1,
+                '["law_government"]',
+            )
+        )
+        senses.append(("s_law_0", "law_0#noun#e1#c1", 1, "Legal preclusion principle."))
+
+        conn.executemany(
+            """
+            INSERT INTO cards (
+                card_id, lemma, display_word, pos, etymology_num, cluster_idx,
+                prevalence_z, zipf, importance, unlock_after_card_id,
+                is_imputed, is_technical, technical_domains_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+        conn.executemany(
+            "INSERT INTO senses (sense_id, card_id, sense_order, gloss) VALUES (?, ?, ?, ?)",
+            senses,
+        )
+        conn.commit()
+        conn.close()
+        return CatalogDB(db_path)
+
+    def test_placement_excludes_technical_and_imputed_cards(self, tmp_path: Path) -> None:
+        cat_db = self._make_v2_domain_catalog(tmp_path / "v2.sqlite", n_general=24)
+        user_db = UserDB(tmp_path / "user.sqlite")
+        try:
+            user_db.update_settings(placement_pseudowords=False)
+            engine = StudyEngine(cat_db, user_db, rng=np.random.default_rng(0))
+
+            # At prior theta=0.0, z=0.0 is max-MI; both imp_0, bio_0, law_0 sit at z=0.0
+            # but must be excluded during placement!
+            for step in range(4):
+                nxt = engine.get_next_card(now=T0 + timedelta(seconds=step * 5))
+                assert nxt.status == "card" and nxt.card is not None
+                assert nxt.card.card_id not in {"imp_0#noun#e1#c1", "bio_0#noun#e1#c1", "law_0#noun#e1#c1"}
+                assert nxt.card.is_imputed is False
+                assert nxt.card.is_technical is False
+                engine.grade_card(nxt.card.card_id, "good", now=T0 + timedelta(seconds=step * 5))
+        finally:
+            cat_db.close()
+            user_db.close()
+
+    def test_study_tier3_gates_technical_but_tier1_due_and_tier2_staged_remain_unfiltered(
+        self, tmp_path: Path
+    ) -> None:
+        cat_db = self._make_v2_domain_catalog(tmp_path / "v2_study.sqlite", n_general=24)
+        user_db = UserDB(tmp_path / "user.sqlite")
+        try:
+            _seed_completed_placement(user_db)
+            cfg = AppConfig(new_card_softmax_temperature=0.005)
+            engine = StudyEngine(cat_db, user_db, config=cfg, rng=np.random.default_rng(0))
+
+            # Mark imp_0 placement_known so it doesn't compete at high importance
+            user_db.append_review("imp_0#noun#e1#c1", "good", context="placement", reviewed_at=T0 - timedelta(days=1))
+
+            # With allowed_technical_domains=[], Tier 3 must NOT pick bio_0 or law_0 despite highest importance
+            nxt_general = engine.get_next_card(now=T0)
+            assert nxt_general.status == "card" and nxt_general.card is not None
+            assert nxt_general.card.card_id not in {"bio_0#noun#e1#c1", "law_0#noun#e1#c1"}
+
+            # Tier 2 (staged import) MUST still serve technical card law_0 even when not opted in!
+            user_db.create_import_source("src-law", "Law Deck", "topic")
+            user_db.enqueue_staged_cards("src-law", [("law_0#noun#e1#c1", 1.0)])
+            nxt_staged = engine.get_next_card(now=T0)
+            assert nxt_staged.status == "card" and nxt_staged.card is not None
+            assert nxt_staged.card.card_id == "law_0#noun#e1#c1"
+            assert nxt_staged.technical_domains == ["law_government"]
+
+            # Grade law_0 Again so it enters FSRS learning -> Tier 1 (due review) must serve it unfiltered!
+            engine.grade_card("law_0#noun#e1#c1", "again", now=T0)
+            nxt_due = engine.get_next_card(now=T0 + timedelta(minutes=2))
+            assert nxt_due.status == "card" and nxt_due.is_new is False
+            assert nxt_due.card is not None and nxt_due.card.card_id == "law_0#noun#e1#c1"
+            engine.grade_card("law_0#noun#e1#c1", "easy", now=T0 + timedelta(minutes=2))
+
+            # Opting into biology_medicine allows bio_0 in Tier 3, AND uses display_word ("Mitosis") on front!
+            user_db.update_settings(allowed_technical_domains=["biology_medicine"])
+            nxt_bio = engine.get_next_card(now=T0 + timedelta(minutes=3))
+            assert nxt_bio.status == "card" and nxt_bio.card is not None
+            assert nxt_bio.card.card_id == "bio_0#noun#e1#c1"
+            assert nxt_bio.front is not None and nxt_bio.front.word == "Mitosis"
+            assert nxt_bio.technical_domains == ["biology_medicine"]
+        finally:
+            cat_db.close()
+            user_db.close()
+
+    def test_legacy_catalog_without_is_technical_column_classifies_dynamically(
+        self, tmp_path: Path
+    ) -> None:
+        db_path = tmp_path / "legacy_v1.sqlite"
+        conn = sqlite3.connect(str(db_path))
+        conn.executescript(
+            """
+            CREATE TABLE cards (
+                card_id TEXT PRIMARY KEY,
+                lemma TEXT NOT NULL,
+                pos TEXT NOT NULL,
+                etymology_num INTEGER NOT NULL DEFAULT 1,
+                cluster_idx INTEGER NOT NULL DEFAULT 1,
+                prevalence_z REAL NOT NULL,
+                zipf REAL NOT NULL,
+                importance REAL NOT NULL,
+                ipa TEXT,
+                unlock_after_card_id TEXT
+            );
+            CREATE TABLE senses (
+                sense_id TEXT PRIMARY KEY,
+                card_id TEXT NOT NULL,
+                sense_order INTEGER NOT NULL,
+                parent_gloss TEXT,
+                gloss TEXT NOT NULL,
+                example_sentence TEXT,
+                tags_json TEXT NOT NULL DEFAULT '[]'
+            );
+            CREATE TABLE card_topics (
+                card_id TEXT NOT NULL,
+                topic TEXT NOT NULL,
+                PRIMARY KEY (card_id, topic)
+            );
+            CREATE TABLE neighbors (
+                card_id TEXT NOT NULL,
+                neighbor_card_id TEXT NOT NULL,
+                similarity REAL NOT NULL,
+                is_wiktionary_syn INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (card_id, neighbor_card_id)
+            );
+            CREATE TABLE inflections (form TEXT NOT NULL, lemma TEXT NOT NULL, PRIMARY KEY (form, lemma));
+            CREATE TABLE pseudowords (lure_id TEXT PRIMARY KEY, word TEXT NOT NULL, source_lemma TEXT NOT NULL, prevalence_z REAL NOT NULL);
+            """
+        )
+        conn.executemany(
+            "INSERT INTO cards VALUES (?, ?, 'noun', 1, 1, ?, 4.0, ?, NULL, NULL)",
+            [
+                ("gen#noun#e1#c1", "lantern", 0.0, 0.50),
+                ("med#noun#e1#c1", "prodromal", 0.0, 0.99),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO senses VALUES (?, ?, 1, NULL, 'Gloss.', NULL, '[]')",
+            [("s1", "gen#noun#e1#c1"), ("s2", "med#noun#e1#c1")],
+        )
+        conn.execute("INSERT INTO card_topics VALUES ('med#noun#e1#c1', 'medicine')")
+        conn.commit()
+        conn.close()
+
+        cat_db = CatalogDB(db_path, read_only=True)
+        user_db = UserDB(tmp_path / "user.sqlite")
+        try:
+            _seed_completed_placement(user_db)
+            cfg = AppConfig(new_card_softmax_temperature=0.005)
+            engine = StudyEngine(cat_db, user_db, config=cfg, rng=np.random.default_rng(0))
+
+            # Dynamically classified as biology_medicine -> gated out when not opted in
+            nxt = engine.get_next_card(now=T0)
+            assert nxt.card is not None and nxt.card.card_id == "gen#noun#e1#c1"
+
+            avail = {d["id"]: d["card_count"] for d in engine.get_available_technical_domains()}
+            assert avail["biology_medicine"] == 1
+
+            # Opting into biology_medicine unlocks med#noun#e1#c1
+            user_db.update_settings(allowed_technical_domains=["biology_medicine"])
+            nxt2 = engine.get_next_card(now=T0)
+            assert nxt2.card is not None and nxt2.card.card_id == "med#noun#e1#c1"
+            assert nxt2.technical_domains == ["biology_medicine"]
+        finally:
+            cat_db.close()
+            user_db.close()
+
+    def test_needs_post_placement_setup_backwards_compatibility(
+        self, tmp_path: Path
+    ) -> None:
+        cat_db = _make_mini_catalog(tmp_path / "cat.sqlite")
+        user_db = UserDB(tmp_path / "user.sqlite")
+        try:
+            engine = StudyEngine(cat_db, user_db, rng=np.random.default_rng(0))
+            # Before placement complete -> False
+            assert engine.needs_post_placement_setup() is False
+
+            # Placement complete, key unset, 0 study reviews -> True
+            _seed_completed_placement(user_db)
+            assert engine.needs_post_placement_setup() is True
+
+            # Existing user rule: key NEVER set + >=1 study review -> False
+            user_db.append_review("c_alpha", "good", context="study", reviewed_at=T0 - timedelta(days=1))
+            assert engine.needs_post_placement_setup() is False
+
+            # Retake placement explicitly sets post_placement_setup_done = False!
+            engine.retake_placement(now=T0)
+            assert user_db.has_setting("post_placement_setup_done") is True
+            assert engine.needs_post_placement_setup() is False  # placement_complete is False
+
+            # After re-completing placement -> True even though old study review exists!
+            _seed_completed_placement(user_db)
+            assert engine.needs_post_placement_setup() is True
+
+            # Marking done clears it
+            user_db.update_settings(post_placement_setup_done=True)
+            assert engine.needs_post_placement_setup() is False
+        finally:
+            cat_db.close()
+            user_db.close()

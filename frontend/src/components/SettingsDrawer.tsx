@@ -191,6 +191,29 @@ export function SettingsDrawer({
     (g) => g.value === settings?.grading_mode
   );
 
+  const handleToggleDomain = (domainId: string) => {
+    if (!settings) return;
+    const current = settings.allowed_technical_domains ?? [];
+    const next = current.includes(domainId)
+      ? current.filter((id) => id !== domainId)
+      : [...current, domainId];
+    void applyPatch({ allowed_technical_domains: next });
+  };
+
+  const handleSelectAllDomains = () => {
+    if (!settings) return;
+    const allIds = (settings.available_technical_domains ?? []).map(
+      (d) => d.id
+    );
+    void applyPatch({ allowed_technical_domains: allIds });
+  };
+
+  const handleSelectNoDomains = () => {
+    if (!settings) return;
+    if ((settings.allowed_technical_domains ?? []).length === 0) return;
+    void applyPatch({ allowed_technical_domains: [] });
+  };
+
   return (
     <div
       className="drawer-backdrop"
@@ -221,6 +244,44 @@ export function SettingsDrawer({
             </div>
           ) : (
             <>
+              {/* Calibrated Vocabulary Level Card */}
+              <div className="settings-level-card">
+                <div className="settings-level-header">
+                  <span className="field-label">Your vocabulary level</span>
+                  {settings.level_profile?.placement_complete && (
+                    <span className="tier-pill small">
+                      {settings.level_profile.tier_short}
+                    </span>
+                  )}
+                </div>
+
+                {settings.level_profile &&
+                settings.level_profile.placement_complete ? (
+                  <>
+                    <div className="settings-level-title">
+                      {settings.level_profile.tier_title}
+                    </div>
+                    <div className="settings-level-vocab">
+                      ~
+                      {settings.level_profile.estimated_vocab_size.toLocaleString()}{" "}
+                      estimated words
+                    </div>
+                    <p className="settings-level-comparison">
+                      {settings.level_profile.comparison_headline}
+                    </p>
+                    <div className="settings-level-theta">
+                      θ = {settings.level_profile.theta_mean.toFixed(2)} ±{" "}
+                      {settings.level_profile.theta_sd.toFixed(2)}
+                    </div>
+                  </>
+                ) : (
+                  <p className="field-hint">
+                    Calibration in progress — finish placement to see your
+                    calibrated vocabulary profile.
+                  </p>
+                )}
+              </div>
+
               {/* Daily Budget Mode & Target */}
               <div className="field-group">
                 <span className="field-label">Daily budget</span>
@@ -328,6 +389,77 @@ export function SettingsDrawer({
                   <p className="field-hint">{activeGradingMeta.desc}</p>
                 )}
               </div>
+
+              {/* Technical & Specialized Domains */}
+              {settings.available_technical_domains &&
+                settings.available_technical_domains.length > 0 && (
+                  <div className="field-group">
+                    <div className="field-label-row">
+                      <span className="field-label">
+                        Technical &amp; specialized domains
+                      </span>
+                      <div className="inline-link-group">
+                        <button
+                          type="button"
+                          className="inline-link-btn"
+                          onClick={handleSelectAllDomains}
+                        >
+                          All
+                        </button>
+                        <span className="inline-link-sep" aria-hidden="true">
+                          ·
+                        </span>
+                        <button
+                          type="button"
+                          className="inline-link-btn"
+                          onClick={handleSelectNoDomains}
+                        >
+                          None
+                        </button>
+                      </div>
+                    </div>
+                    <p className="field-hint">
+                      Include specialized terminology in general study. Unchecked
+                      domains stay reserved for explicit imports.
+                    </p>
+                    <div className="domain-checklist">
+                      {settings.available_technical_domains.map((dom) => {
+                        const checked = (
+                          settings.allowed_technical_domains ?? []
+                        ).includes(dom.id);
+                        return (
+                          <label
+                            key={dom.id}
+                            className={`domain-option ${checked ? "is-checked" : ""}`}
+                            title={dom.description}
+                          >
+                            <input
+                              type="checkbox"
+                              className="domain-checkbox"
+                              checked={checked}
+                              onChange={() => handleToggleDomain(dom.id)}
+                            />
+                            <span className="domain-option-main">
+                              <span className="domain-option-top">
+                                <span className="domain-option-label">
+                                  {dom.label}
+                                </span>
+                                <span className="domain-option-count">
+                                  {dom.card_count.toLocaleString()}
+                                </span>
+                              </span>
+                              {dom.description && (
+                                <span className="domain-option-desc">
+                                  {dom.description}
+                                </span>
+                              )}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
               {/* Placement Pseudowords Toggle */}
               <div className="field-group">

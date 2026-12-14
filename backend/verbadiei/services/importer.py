@@ -6,6 +6,7 @@ import io
 import math
 import posixpath
 import re
+import threading
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
@@ -24,10 +25,121 @@ SourceType = Literal["pdf", "epub", "txt", "topic"]
 RankingMode = Literal["frequency", "keyness"]
 
 _WORD_SCAN_RE = re.compile(
-    r"(?P<sent>[.!?…]+|\r?\n\s*\r?\n)|(?P<word>[A-Za-z]+(?:['’\-][A-Za-z]+)*)"
+    r"(?P<abbrev>\b(?:[A-Za-z]\.){2,}|\b(?:Dr|Mr|Mrs|Ms|Prof|St|Sr|Jr|Rev|Hon|Gen|Col|Capt|Lt|Sgt|Gov|Sen|Rep|Pres|vs|etc|Fig|No|Vol)\.)"
+    r"|(?P<sent>[.!?…]+|\r?\n\s*\r?\n)"
+    r"|(?P<word>[A-Za-z]+(?:['’\-][A-Za-z]+)*)",
+    re.IGNORECASE,
 )
 _TOKEN_RE = re.compile(r"[A-Za-z]+(?:['’\-][A-Za-z]+)*")
+_ALPHA_WORD_RE = re.compile(r"^[A-Za-z]+(?:['\-][A-Za-z]+)*$")
+_SENTENCE_END_RE = re.compile(r"^[.!?…]+$")
 _HYPHEN_LINEBREAK_RE = re.compile(r"([A-Za-z]{2,})-\s*\r?\n\s*([a-z]{2,})")
+
+_TITLE_ABBREVS: frozenset[str] = frozenset(
+    {
+        "dr", "mr", "mrs", "ms", "prof", "rev", "hon", "gen", "col",
+        "capt", "lt", "sgt", "gov", "sen", "rep", "pres",
+    }
+)
+_NON_SENTENCE_ABBREVS: frozenset[str] = _TITLE_ABBREVS | frozenset(
+    {"st", "sr", "jr", "vs", "etc", "fig", "no", "vol", "u.s", "u.k", "e.g", "i.e"}
+)
+_PROPN_ENTITY_TYPES: frozenset[str] = frozenset(
+    {"PERSON", "GPE", "LOC", "ORG", "FAC", "NORP", "WORK_OF_ART"}
+)
+_LEMMINFLECT_UPOS: frozenset[str] = frozenset({"NOUN", "VERB", "ADJ", "ADV"})
+_UPOS_TO_CATALOG_POS: dict[str, str] = {
+    "NOUN": "noun",
+    "VERB": "verb",
+    "ADJ": "adj",
+    "ADV": "adv",
+}
+
+_SPACY_LOCK = threading.Lock()
+_SPACY_LOAD_ATTEMPTED = False
+_SPACY_NLP: Any | None = None
+_SPACY_CHUNK_MAX_CHARS = 12_000
+
+
+def _get_spacy_nlp() -> Any | None:
+    """Thread-safe lazy loader for spaCy `en_core_web_sm` (tagger + lemmatizer + ner)."""
+    global _SPACY_LOAD_ATTEMPTED, _SPACY_NLP
+    if _SPACY_LOAD_ATTEMPTED:
+        return _SPACY_NLP
+    with _SPACY_LOCK:
+        if _SPACY_LOAD_ATTEMPTED:
+            return _SPACY_NLP
+        _SPACY_LOAD_ATTEMPTED = True
+        try:
+            import spacy
+
+            _SPACY_NLP = spacy.load("en_core_web_sm", disable=["parser"])
+        except Exception:
+            _SPACY_NLP = None
+        return _SPACY_NLP
+
+
+def _lemminflect_candidates(word: str, upos: str) -> tuple[str, ...]:
+    """Return lowercase lemminflect lemma candidates for `(word, upos)`."""
+    if upos not in _LEMMINFLECT_UPOS:
+        return ()
+    try:
+        from lemminflect import getLemma
+
+        raw_lemmas = getLemma(word, upos=upos)
+    except Exception:
+        return ()
+    out: list[str] = []
+    for lem in raw_lemmas:
+        low = lem.strip().lower()
+        if low and low not in out:
+            out.append(low)
+    return tuple(out)
+
+
+def _chunk_text_for_spacy(text: str, max_chars: int = _SPACY_CHUNK_MAX_CHARS) -> list[str]:
+    """Split text along paragraph boundaries so `nlp.pipe` stays fast and bounded."""
+    if len(text) <= max_chars:
+        return [text] if text.strip() else []
+
+    chunks: list[str] = []
+    current_parts: list[str] = []
+    current_len = 0
+
+    for para in re.split(r"(\r?\n\s*\r?\n)", text):
+        if not para:
+            continue
+        if len(para) > max_chars:
+            if current_parts:
+                chunks.append("".join(current_parts))
+                current_parts = []
+                current_len = 0
+            start = 0
+            while start < len(para):
+                end = min(start + max_chars, len(para))
+                if end < len(para):
+                    ws = para.rfind(" ", start, end)
+                    if ws > start + max_chars // 2:
+                        end = ws + 1
+                piece = para[start:end]
+                if piece.strip():
+                    chunks.append(piece)
+                start = end
+            continue
+
+        if current_len + len(para) > max_chars and current_parts:
+            chunks.append("".join(current_parts))
+            current_parts = [para]
+            current_len = len(para)
+        else:
+            current_parts.append(para)
+            current_len += len(para)
+
+    if current_parts:
+        joined = "".join(current_parts)
+        if joined.strip():
+            chunks.append(joined)
+    return chunks
 
 _COMMON_STOPWORDS: frozenset[str] = frozenset(
     {
@@ -331,25 +443,37 @@ class _TokenStats:
     total_count: int = 0
     lowercase_count: int = 0
     non_initial_cap_count: int = 0
+    after_title_cap_count: int = 0
 
 
 def _scan_tokens_with_casing(text: str) -> tuple[list[str], dict[str, _TokenStats]]:
-    """Scan tokens while tracking mid-sentence capitalization for proper-noun detection."""
+    """Fallback tokenizer tracking mid-sentence capitalization and title abbreviations."""
     ordered_lower: list[str] = []
     stats: dict[str, _TokenStats] = {}
     at_sentence_start = True
+    after_title = False
 
     for match in _WORD_SCAN_RE.finditer(text):
+        abbrev = match.group("abbrev")
+        if abbrev is not None:
+            abbrev_stem = abbrev.rstrip(".").lower()
+            at_sentence_start = False
+            after_title = abbrev_stem in _TITLE_ABBREVS
+            continue
+
         if match.group("sent") is not None:
             at_sentence_start = True
+            after_title = False
             continue
 
         raw = match.group("word").replace("’", "'").strip("'-")
         if not raw:
+            after_title = False
             continue
         lower = raw.lower()
         if len(lower) < 2 and lower not in ("a", "i"):
             at_sentence_start = False
+            after_title = False
             continue
 
         entry = stats.get(lower)
@@ -358,16 +482,223 @@ def _scan_tokens_with_casing(text: str) -> tuple[list[str], dict[str, _TokenStat
             stats[lower] = entry
         entry.total_count += 1
 
-        is_capitalized = raw[0].isupper() and (len(raw) == 1 or any(ch.islower() for ch in raw[1:]))
+        is_capitalized = raw[0].isupper() and (
+            len(raw) == 1 or any(ch.islower() for ch in raw[1:])
+        )
         if raw.islower():
             entry.lowercase_count += 1
-        elif is_capitalized and not at_sentence_start:
-            entry.non_initial_cap_count += 1
+        elif is_capitalized:
+            if after_title:
+                entry.after_title_cap_count += 1
+                entry.non_initial_cap_count += 1
+            elif not at_sentence_start:
+                entry.non_initial_cap_count += 1
 
         ordered_lower.append(lower)
         at_sentence_start = False
+        after_title = False
 
     return ordered_lower, stats
+
+
+@dataclass(frozen=True)
+class _SpacyExtractedToken:
+    raw: str
+    lower: str
+    pos: str
+    ent_type: str
+    spacy_lemma: str
+    at_sentence_start: bool
+    after_title: bool
+
+
+def _analyze_with_spacy(
+    text: str,
+    catalog_db: CatalogDB,
+    nlp: Any,
+) -> tuple[int, Counter[str], dict[str, Counter[str]]]:
+    """Run spaCy POS+NER + lemminflect disambiguation and tally catalog lemma counts."""
+    chunks = _chunk_text_for_spacy(text)
+    if not chunks:
+        return 0, Counter(), {}
+
+    extracted: list[_SpacyExtractedToken] = []
+    lowercase_seen: set[str] = set()
+    candidate_forms: set[str] = set()
+    preferred_cache: dict[tuple[str, str, str], tuple[str, ...]] = {}
+
+    for doc in nlp.pipe(chunks, batch_size=32):
+        at_sentence_start = True
+        after_title = False
+        for tok in doc:
+            tok_text = tok.text
+            if tok.is_space:
+                if "\n\n" in tok_text or "\r\n\r\n" in tok_text:
+                    at_sentence_start = True
+                    after_title = False
+                continue
+
+            if _SENTENCE_END_RE.match(tok_text):
+                at_sentence_start = True
+                after_title = False
+                continue
+
+            if tok_text.endswith("."):
+                stem = tok_text.rstrip(".").lower()
+                if stem in _NON_SENTENCE_ABBREVS or (
+                    len(stem) >= 3 and "." in stem and stem.replace(".", "").isalpha()
+                ):
+                    at_sentence_start = False
+                    after_title = stem in _TITLE_ABBREVS
+                    continue
+
+            raw = tok_text.replace("’", "'").strip("'-")
+            if not raw or not _ALPHA_WORD_RE.match(raw):
+                after_title = False
+                continue
+
+            lower = raw.lower()
+            if len(lower) < 2 and lower not in ("a", "i"):
+                at_sentence_start = False
+                after_title = False
+                continue
+
+            if raw.islower():
+                lowercase_seen.add(lower)
+
+            pos = tok.pos_
+            ent_type = tok.ent_type_
+            spacy_lemma = (tok.lemma_ or "").strip().lower()
+
+            extracted.append(
+                _SpacyExtractedToken(
+                    raw=raw,
+                    lower=lower,
+                    pos=pos,
+                    ent_type=ent_type,
+                    spacy_lemma=spacy_lemma,
+                    at_sentence_start=at_sentence_start,
+                    after_title=after_title,
+                )
+            )
+
+            base = _strip_possessive(lower)
+            candidate_forms.add(lower)
+            candidate_forms.add(base)
+            if "-" in base:
+                for part in base.split("-"):
+                    if len(part) >= 2:
+                        candidate_forms.add(part)
+
+            cache_key = (raw, pos, spacy_lemma)
+            prefs = preferred_cache.get(cache_key)
+            if prefs is None:
+                pref_list: list[str] = []
+                if pos in _LEMMINFLECT_UPOS:
+                    for lem in _lemminflect_candidates(raw, pos):
+                        if lem not in pref_list:
+                            pref_list.append(lem)
+                if (
+                    pos != "PROPN"
+                    and spacy_lemma
+                    and _ALPHA_WORD_RE.match(spacy_lemma)
+                    and spacy_lemma not in pref_list
+                ):
+                    pref_list.append(spacy_lemma)
+                prefs = tuple(pref_list)
+                preferred_cache[cache_key] = prefs
+
+            for p in prefs:
+                candidate_forms.add(p)
+
+            at_sentence_start = False
+            after_title = False
+
+    if not extracted:
+        return 0, Counter(), {}
+
+    form_to_lemmas = catalog_db.lookup_lemmas(candidate_forms)
+
+    total_running = 0
+    lemma_counts: Counter[str] = Counter()
+    lemma_pos_counts: dict[str, Counter[str]] = {}
+
+    for item in extracted:
+        raw = item.raw
+        lower = item.lower
+        base = _strip_possessive(lower)
+
+        # Proper-noun / NER filtering: never skip all-lowercase common words
+        if not raw.islower():
+            if item.ent_type in _PROPN_ENTITY_TYPES:
+                continue
+            if item.after_title:
+                continue
+            if item.pos == "PROPN":
+                if not item.at_sentence_start:
+                    if lower not in lowercase_seen:
+                        continue
+                else:
+                    if (
+                        lower not in form_to_lemmas
+                        and base not in form_to_lemmas
+                        and lower not in _COMMON_STOPWORDS
+                    ):
+                        continue
+            elif (
+                not item.at_sentence_start
+                and raw[0].isupper()
+                and any(ch.islower() for ch in raw[1:])
+                and lower not in lowercase_seen
+                and lower not in form_to_lemmas
+                and base not in form_to_lemmas
+                and lower not in _COMMON_STOPWORDS
+            ):
+                continue
+
+        # POS-disambiguated lemma matching against catalog
+        prefs = preferred_cache.get((raw, item.pos, item.spacy_lemma), ())
+        form_matches = form_to_lemmas.get(lower) or form_to_lemmas.get(base) or []
+
+        chosen_lemma: str | None = None
+        for pref in prefs:
+            if pref in form_matches:
+                chosen_lemma = pref
+                break
+        if chosen_lemma is None:
+            for pref in prefs:
+                pref_hits = form_to_lemmas.get(pref)
+                if pref_hits and pref in pref_hits:
+                    chosen_lemma = pref
+                    break
+        if chosen_lemma is None and form_matches:
+            chosen_lemma = form_matches[0]
+
+        if chosen_lemma is not None:
+            total_running += 1
+            lemma_counts[chosen_lemma] += 1
+            cat_pos = _UPOS_TO_CATALOG_POS.get(item.pos)
+            if cat_pos:
+                pos_ctr = lemma_pos_counts.get(chosen_lemma)
+                if pos_ctr is None:
+                    pos_ctr = Counter()
+                    lemma_pos_counts[chosen_lemma] = pos_ctr
+                pos_ctr[cat_pos] += 1
+            continue
+
+        if "-" in base:
+            parts = [p for p in base.split("-") if len(p) >= 2]
+            if parts:
+                total_running += len(parts)
+                for part in parts:
+                    part_match = form_to_lemmas.get(part)
+                    if part_match:
+                        lemma_counts[part_match[0]] += 1
+                continue
+
+        total_running += 1
+
+    return total_running, lemma_counts, lemma_pos_counts
 
 
 def _strip_possessive(token: str) -> str:
@@ -539,70 +870,82 @@ class ImportService:
         else:
             text = extract_text_from_txt(content)
 
-        raw_tokens, token_stats = _scan_tokens_with_casing(text)
-        if not raw_tokens:
-            return ImportPreviewResult(
-                source_name=filename,
-                source_type=source_type,
-                current_coverage=1.0,
-                projected_coverage=1.0,
-                total_running_words=0,
-                unique_unknown_count=0,
-                coverage_curve=[CoveragePoint(word_count=0, coverage=1.0)],
-                candidates=[],
+        nlp = _get_spacy_nlp()
+        lemma_pos_counts: dict[str, Counter[str]] = {}
+        if nlp is not None:
+            total_running, lemma_counts, lemma_pos_counts = _analyze_with_spacy(
+                text, self.catalog_db, nlp
             )
+        else:
+            raw_tokens, token_stats = _scan_tokens_with_casing(text)
+            if not raw_tokens:
+                return ImportPreviewResult(
+                    source_name=filename,
+                    source_type=source_type,
+                    current_coverage=1.0,
+                    projected_coverage=1.0,
+                    total_running_words=0,
+                    unique_unknown_count=0,
+                    coverage_curve=[CoveragePoint(word_count=0, coverage=1.0)],
+                    candidates=[],
+                )
 
-        # Build candidate surface forms (including possessive-stripped and hyphen parts)
-        candidate_forms: set[str] = set()
-        for tok in token_stats:
-            base = _strip_possessive(tok)
-            candidate_forms.add(tok)
-            candidate_forms.add(base)
-            if "-" in base:
-                for part in base.split("-"):
-                    if len(part) >= 2:
-                        candidate_forms.add(part)
-
-        form_to_lemmas = self.catalog_db.lookup_lemmas(candidate_forms)
-
-        # Detect and drop probable proper nouns: tokens appearing ONLY capitalized
-        # in non-sentence-initial positions that do not match a catalog entry.
-        probable_proper_nouns: set[str] = set()
-        for tok, st in token_stats.items():
-            if st.non_initial_cap_count > 0 and st.lowercase_count == 0:
+            # Build candidate surface forms (including possessive-stripped and hyphen parts)
+            candidate_forms: set[str] = set()
+            for tok in token_stats:
                 base = _strip_possessive(tok)
-                if (
-                    tok not in form_to_lemmas
-                    and base not in form_to_lemmas
-                    and tok not in _COMMON_STOPWORDS
-                ):
+                candidate_forms.add(tok)
+                candidate_forms.add(base)
+                if "-" in base:
+                    for part in base.split("-"):
+                        if len(part) >= 2:
+                            candidate_forms.add(part)
+
+            form_to_lemmas = self.catalog_db.lookup_lemmas(candidate_forms)
+
+            # Detect and drop probable proper nouns: tokens appearing ONLY capitalized
+            # after title abbreviations or mid-sentence without a lowercase common usage.
+            probable_proper_nouns: set[str] = set()
+            for tok, st in token_stats.items():
+                if st.lowercase_count > 0:
+                    continue
+                if st.after_title_cap_count > 0:
                     probable_proper_nouns.add(tok)
+                    continue
+                if st.non_initial_cap_count > 0:
+                    base = _strip_possessive(tok)
+                    if (
+                        tok not in form_to_lemmas
+                        and base not in form_to_lemmas
+                        and tok not in _COMMON_STOPWORDS
+                    ):
+                        probable_proper_nouns.add(tok)
 
-        # Tally valid running tokens and resolve lemmas
-        total_running = 0
-        lemma_counts: Counter[str] = Counter()
-        for tok in raw_tokens:
-            if tok in probable_proper_nouns:
-                continue
-            base = _strip_possessive(tok)
+            # Tally valid running tokens and resolve lemmas
+            total_running = 0
+            lemma_counts = Counter()
+            for tok in raw_tokens:
+                if tok in probable_proper_nouns:
+                    continue
+                base = _strip_possessive(tok)
 
-            matched = form_to_lemmas.get(tok) or form_to_lemmas.get(base)
-            if matched:
-                total_running += 1
-                lemma_counts[matched[0]] += 1
-                continue
-
-            if "-" in base:
-                parts = [p for p in base.split("-") if len(p) >= 2]
-                if parts:
-                    total_running += len(parts)
-                    for part in parts:
-                        part_match = form_to_lemmas.get(part)
-                        if part_match:
-                            lemma_counts[part_match[0]] += 1
+                matched = form_to_lemmas.get(tok) or form_to_lemmas.get(base)
+                if matched:
+                    total_running += 1
+                    lemma_counts[matched[0]] += 1
                     continue
 
-            total_running += 1
+                if "-" in base:
+                    parts = [p for p in base.split("-") if len(p) >= 2]
+                    if parts:
+                        total_running += len(parts)
+                        for part in parts:
+                            part_match = form_to_lemmas.get(part)
+                            if part_match:
+                                lemma_counts[part_match[0]] += 1
+                        continue
+
+                total_running += 1
 
         if total_running == 0:
             return ImportPreviewResult(
@@ -617,17 +960,38 @@ class ImportService:
             )
 
         matched_cards = self.catalog_db.get_cards_by_lemmas(list(lemma_counts.keys()))
-        # Pick primary eligible card per lemma (lowest cluster_idx, unlock_after is None, highest importance)
+        # Pick primary eligible card per lemma (preferring dominant POS when spaCy observed it)
         lemma_to_card: dict[str, CardRecord] = {}
         for card in matched_cards:
             if card.unlock_after_card_id is not None:
                 continue
+            pos_ctr = lemma_pos_counts.get(card.lemma)
+            pos_match_rank = 0 if (pos_ctr and pos_ctr.get(card.pos, 0) > 0) else 1
+            pos_freq_rank = -(pos_ctr.get(card.pos, 0) if pos_ctr else 0)
+            card_key = (
+                pos_match_rank,
+                pos_freq_rank,
+                card.cluster_idx,
+                -card.importance,
+                card.card_id,
+            )
             existing = lemma_to_card.get(card.lemma)
-            if existing is None or (
-                (card.cluster_idx, -card.importance, card.card_id)
-                < (existing.cluster_idx, -existing.importance, existing.card_id)
-            ):
+            if existing is None:
                 lemma_to_card[card.lemma] = card
+            else:
+                ex_match_rank = (
+                    0 if (pos_ctr and pos_ctr.get(existing.pos, 0) > 0) else 1
+                )
+                ex_freq_rank = -(pos_ctr.get(existing.pos, 0) if pos_ctr else 0)
+                ex_key = (
+                    ex_match_rank,
+                    ex_freq_rank,
+                    existing.cluster_idx,
+                    -existing.importance,
+                    existing.card_id,
+                )
+                if card_key < ex_key:
+                    lemma_to_card[card.lemma] = card
 
         studied = self._studied_card_ids()
         unknown_cards = [

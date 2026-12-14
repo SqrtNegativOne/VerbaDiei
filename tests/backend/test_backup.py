@@ -56,7 +56,12 @@ class TestBackupEngine:
                 pseudowords_seen=2,
                 placement_complete=True,
             )
-            src_db.update_settings(grading_mode="3btn", desired_retention=0.88)
+            src_db.update_settings(
+                grading_mode="3btn",
+                desired_retention=0.88,
+                allowed_technical_domains=["law_government", "biology_medicine"],
+                post_placement_setup_done=True,
+            )
             src_db.create_import_source("src_law", "Law", "topic", {"topic": "law"})
             src_db.enqueue_staged_cards("src_law", [("estoppel#noun#e1#c1", 0.91)])
 
@@ -69,12 +74,18 @@ class TestBackupEngine:
             assert counts == {
                 "review_log": 2,
                 "theta_state": 1,
-                "settings": 2,
+                "settings": 4,
                 "import_sources": 1,
                 "staged_queue": 1,
             }
             assert len(dst_db.get_all_reviews()) == 2
-            assert dst_db.get_settings().grading_mode == "3btn"
+            restored_settings = dst_db.get_settings()
+            assert restored_settings.grading_mode == "3btn"
+            assert restored_settings.allowed_technical_domains == [
+                "biology_medicine",
+                "law_government",
+            ]
+            assert restored_settings.post_placement_setup_done is True
             assert dst_db.get_theta_state() is not None
             assert dst_db.get_theta_state().placement_complete is True
         finally:
@@ -101,6 +112,27 @@ class TestBackupEngine:
                 "schema_version": 1,
                 "review_log": [],
                 "settings": {"grading_mode": "invalid"},
+                "import_sources": [],
+                "staged_queue": [],
+            },
+            {
+                "schema_version": 1,
+                "review_log": [],
+                "settings": {"allowed_technical_domains": ["unknown_domain"]},
+                "import_sources": [],
+                "staged_queue": [],
+            },
+            {
+                "schema_version": 1,
+                "review_log": [],
+                "settings": {"allowed_technical_domains": "biology_medicine"},
+                "import_sources": [],
+                "staged_queue": [],
+            },
+            {
+                "schema_version": 1,
+                "review_log": [],
+                "settings": {"post_placement_setup_done": "yes"},
                 "import_sources": [],
                 "staged_queue": [],
             },

@@ -33,6 +33,7 @@ class SenseOut(BaseModel):
 class CardOut(BaseModel):
     card_id: str
     lemma: str
+    display_word: str = ""
     pos: str
     etymology_num: int
     cluster_idx: int
@@ -43,6 +44,11 @@ class CardOut(BaseModel):
     unlock_after_card_id: str | None = None
     senses: list[SenseOut] = Field(default_factory=list)
     topics: list[str] = Field(default_factory=list)
+    technical_domains: list[str] = Field(default_factory=list)
+    notable_forms: list[str] = Field(default_factory=list)
+    alt_spellings: list[str] = Field(default_factory=list)
+    is_imputed: bool = False
+    concreteness: float | None = None
 
 
 class CardFrontOut(BaseModel):
@@ -107,6 +113,7 @@ class NextCardResponse(BaseModel):
     can_keep_studying: bool = True
     can_undo: bool = False
     can_redo: bool = False
+    needs_post_placement_setup: bool = False
 
 
 class GradeCardRequest(BaseModel):
@@ -295,6 +302,64 @@ class DeleteImportSourceResponse(BaseModel):
     removed_count: int
 
 
+class TechnicalDomainOptionOut(BaseModel):
+    id: str
+    label: str
+    description: str
+    card_count: int = 0
+
+
+class UserLevelProfileOut(BaseModel):
+    theta_mean: float
+    theta_sd: float
+    placement_complete: bool
+    tier_short: str
+    tier_title: str
+    tier_certs: str
+    estimated_vocab_size: int
+    native_percentile: float
+    l2_percentile: float
+    comparison_mode: Literal["native", "non_native"]
+    comparison_headline: str
+
+
+class RarestWordHighlightOut(BaseModel):
+    card_id: str
+    word: str
+    pos: str
+    gloss: str
+    prevalence_z: float
+    percent_known: float
+    headline: str
+
+
+class DailyHistoryPointOut(BaseModel):
+    date: str
+    reviews: int
+    new_words: int
+    accuracy: float
+    estimated_vocab_size: int
+    theta_mean: float
+
+
+class SessionSummaryResponse(BaseModel):
+    level: UserLevelProfileOut
+    today_reviews: int
+    today_new_words: int
+    today_accuracy: float
+    today_study_seconds: int
+    streak_days: int
+    days_active: int
+    vocab_gain_today: int
+    vocab_gain_week: int | None = None
+    vocab_gain_month: int | None = None
+    theta_gain_today: float
+    theta_gain_week: float | None = None
+    theta_gain_month: float | None = None
+    rarest_word_today: RarestWordHighlightOut | None = None
+    history: list[DailyHistoryPointOut] = Field(default_factory=list)
+
+
 class SettingsOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -303,6 +368,12 @@ class SettingsOut(BaseModel):
     desired_retention: float
     grading_mode: GradingModeLiteral
     placement_pseudowords: bool
+    allowed_technical_domains: list[str] = Field(default_factory=list)
+    available_technical_domains: list[TechnicalDomainOptionOut] = Field(
+        default_factory=list
+    )
+    post_placement_setup_done: bool = False
+    level_profile: UserLevelProfileOut | None = None
 
 
 class SettingsPatchRequest(BaseModel):
@@ -311,6 +382,8 @@ class SettingsPatchRequest(BaseModel):
     desired_retention: float | None = Field(default=None, ge=0.70, le=0.99)
     grading_mode: GradingModeLiteral | None = None
     placement_pseudowords: bool | None = None
+    allowed_technical_domains: list[str] | None = None
+    post_placement_setup_done: bool | None = None
 
 
 class ImportBackupResponse(BaseModel):
