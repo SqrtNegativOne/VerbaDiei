@@ -12,6 +12,7 @@ from verbadiei.db.catalog_schema import CatalogDB
 from verbadiei.db.seed_catalog import build_seed_catalog
 from verbadiei.db.user_schema import UserDB
 from verbadiei.engine.scheduler import StudyEngine
+from verbadiei.services.definitions import DefinitionEnrichmentService
 from verbadiei.services.images import ImageService
 from verbadiei.services.importer import ImportService
 from verbadiei.services.profiles import ProfileManager
@@ -24,6 +25,7 @@ class AppRuntime:
     config: AppConfig
     catalog_db: CatalogDB
     image_service: ImageService
+    definition_service: DefinitionEnrichmentService
     profile_manager: ProfileManager
 
     @property
@@ -66,12 +68,14 @@ def create_runtime(config: AppConfig | None = None) -> AppRuntime:
 
     catalog_db = CatalogDB(cfg.catalog_db_path, read_only=True)
     image_service = ImageService(catalog_db=catalog_db, config=cfg)
+    definition_service = DefinitionEnrichmentService(config=cfg)
     profile_manager = ProfileManager(config=cfg, catalog_db=catalog_db)
 
     return AppRuntime(
         config=cfg,
         catalog_db=catalog_db,
         image_service=image_service,
+        definition_service=definition_service,
         profile_manager=profile_manager,
     )
 
@@ -109,6 +113,10 @@ def get_image_service(runtime: RuntimeDep) -> ImageService:
     return runtime.image_service
 
 
+def get_definition_service(runtime: RuntimeDep) -> DefinitionEnrichmentService:
+    return runtime.definition_service
+
+
 def get_profile_manager(runtime: RuntimeDep) -> ProfileManager:
     return runtime.profile_manager
 
@@ -116,6 +124,9 @@ def get_profile_manager(runtime: RuntimeDep) -> ProfileManager:
 ConfigDep = Annotated[AppConfig, Depends(get_config)]
 CatalogDBDep = Annotated[CatalogDB, Depends(get_catalog_db)]
 ImageServiceDep = Annotated[ImageService, Depends(get_image_service)]
+DefinitionServiceDep = Annotated[
+    DefinitionEnrichmentService, Depends(get_definition_service)
+]
 ProfileManagerDep = Annotated[ProfileManager, Depends(get_profile_manager)]
 
 

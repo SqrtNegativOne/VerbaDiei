@@ -17,6 +17,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 import re
 
+import lemminflect
+
 from verbadiei.db.catalog_schema import CardRecord, CatalogDB, SenseRecord
 from verbadiei.engine.irt import IRTConfig, IRTState, expected_p_know_batch
 
@@ -274,81 +276,39 @@ def _extract_candidate_tokens(texts: Sequence[str]) -> list[str]:
 
 
 def _regular_stem_candidates(token: str) -> list[str]:
-    """Lightweight English regular-inflection stem candidates as fallback."""
+    """Return candidate base lemmas for ``token`` via lemminflect with safe fallback."""
     if not token.isalpha() or len(token) < 4:
         return []
     cands: list[str] = []
-
-    def _push(stem: str) -> None:
-        if len(stem) >= 3 and stem != token and stem not in cands:
-            cands.append(stem)
-
-    if token.endswith("ies") and len(token) > 4:
-        _push(token[:-3] + "y")
-    if token.endswith("ied") and len(token) > 4:
-        _push(token[:-3] + "y")
-    if token.endswith("es") and len(token) > 4:
-        _push(token[:-2])
-        _push(token[:-1])
-    elif token.endswith("s") and not token.endswith("ss") and len(token) > 3:
-        _push(token[:-1])
-    if token.endswith("ing") and len(token) > 5:
-        stem = token[:-3]
-        _push(stem)
-        _push(stem + "e")
-        if len(stem) >= 3 and stem[-1] == stem[-2]:
-            _push(stem[:-1])
-    if token.endswith("ed") and len(token) > 4:
-        stem = token[:-2]
-        _push(stem)
-        _push(stem + "e")
-        if len(stem) >= 3 and stem[-1] == stem[-2]:
-            _push(stem[:-1])
-    if token.endswith("er") and len(token) > 4:
-        stem = token[:-2]
-        _push(stem)
-        _push(stem + "e")
-        if stem.endswith("i"):
-            _push(stem[:-1] + "y")
-    if token.endswith("est") and len(token) > 5:
-        stem = token[:-3]
-        _push(stem)
-        _push(stem + "e")
-        if stem.endswith("i"):
-            _push(stem[:-1] + "y")
+    seen: set[str] = {token}
+    try:
+        for lemma_tuple in lemminflect.getAllLemmas(token).values():
+            for lem in lemma_tuple:
+                low = lem.lower()
+                if len(low) >= 3 and low not in seen:
+                    seen.add(low)
+                    cands.append(low)
+    except Exception:
+        pass
+    if not cands:
+        if token.endswith("ies") and len(token) > 4:
+            cands.append(token[:-3] + "y")
+        elif token.endswith("s") and not token.endswith("ss") and len(token) > 3:
+            cands.append(token[:-1])
     return cands
 
 
 def _is_regular_inflection_of(surface: str, base: str) -> bool:
-    """Return True if `surface` is a transparent regular inflection of `base`."""
+    """Return True if ``surface`` is an inflectional form of ``base``."""
     if surface == base or not surface.isalpha() or not base.isalpha():
         return False
-    if surface in {
-        f"{base}s",
-        f"{base}es",
-        f"{base}ed",
-        f"{base}d",
-        f"{base}ing",
-        f"{base}er",
-        f"{base}est",
-    }:
-        return True
-    if base.endswith("e") and len(base) > 2:
-        if surface in {f"{base[:-1]}ing", f"{base}d", f"{base}r", f"{base}st"}:
-            return True
-    if base.endswith("y") and len(base) > 2:
-        if surface in {
-            f"{base[:-1]}ies",
-            f"{base[:-1]}ied",
-            f"{base[:-1]}ier",
-            f"{base[:-1]}iest",
-        }:
-            return True
-    if len(base) >= 3:
-        doubled = base + base[-1]
-        if surface in {f"{doubled}ed", f"{doubled}ing", f"{doubled}er", f"{doubled}est"}:
-            return True
-    return False
+    try:
+        for forms in lemminflect.getAllInflections(base).values():
+            if any(f.lower() == surface for f in forms):
+                return True
+    except Exception:
+        pass
+    return surface in {f"{base}s", f"{base}es", f"{base}ed", f"{base}ing"}
 
 
 def _lemma_stats(cards: Sequence[CardRecord]) -> tuple[float, float, float]:
@@ -696,6 +656,11 @@ def lookup_single_word(
 
     lemma_map = catalog_db.lookup_lemmas([cleaned])
     matched = lemma_map.get(cleaned)
+    if not matched and "-" in cleaned:
+        dehyphenated = cleaned.replace("-", "")
+        if dehyphenated:
+            hits = catalog_db.lookup_lemmas([dehyphenated])
+            matched = hits.get(dehyphenated)
     if not matched:
         stems = _regular_stem_candidates(cleaned)
         if stems:

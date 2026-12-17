@@ -13,6 +13,15 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from verbadiei.shared_config import (
+    IMPORTANCE_ALPHA,
+    MAX_SENSES_PER_CLUSTER,
+    NEIGHBOR_SIM_THRESHOLD,
+    NEIGHBOR_TOP_K,
+    PREVALENCE_Z_MIN,
+    SENSE_MERGE_THRESHOLD,
+)
+
 
 def _default_project_root() -> Path:
     """Resolve the repository root relative to this module."""
@@ -36,19 +45,24 @@ class AppConfig:
         default_factory=lambda: _default_project_root() / "image_cache"
     )
 
-    # Optional external image provider credentials (from .env)
+    # Optional external dictionary / image provider credentials (from .env)
     pexels_api_key: str | None = None
     unsplash_access_key: str | None = None
     image_user_agent: str | None = None
     image_min_concreteness: float = 3.0
+    merriam_webster_api_key: str | None = None
+    definition_cache_dir: Path = field(
+        default_factory=lambda: _default_project_root() / "data" / "definition_cache"
+    )
 
-    # Catalog pipeline & sense clustering (SPEC.md §3 & §9)
-    prevalence_z_min: float = -1.0
-    sense_merge_threshold: float = 0.65
-    max_senses_per_cluster: int = 4
+    # Catalog pipeline & sense clustering (single source of truth in shared_config.py)
+    prevalence_z_min: float = PREVALENCE_Z_MIN
+    sense_merge_threshold: float = SENSE_MERGE_THRESHOLD
+    max_senses_per_cluster: int = MAX_SENSES_PER_CLUSTER
     unlock_stability_days: float = 21.0
-    neighbor_sim_threshold: float = 0.68
-    max_neighbors_k: int = 10
+    neighbor_sim_threshold: float = NEIGHBOR_SIM_THRESHOLD
+    max_neighbors_k: int = NEIGHBOR_TOP_K
+    importance_alpha: float = IMPORTANCE_ALPHA
 
     # Placement & continuous IRT parameters (SPEC.md §4 & §9)
     irt_grid_min: float = -4.0
@@ -65,6 +79,8 @@ class AppConfig:
     irt_pseudoword_share: float = 0.12
     irt_pseudoword_band_offset: float = 0.5
     irt_hard_pass_weight: float = 0.65
+    placement_min_subtlex_cd: float = 0.6
+    placement_fallback_subtlex_cd: float = 0.3
 
     # FSRS & daily budget defaults (SPEC.md §5, §7.4, §9)
     default_desired_retention: float = 0.90
@@ -75,8 +91,10 @@ class AppConfig:
     default_review_seconds: float = 8.0
     default_new_card_seconds: float = 20.0
 
-    # New-card priority & sampling (SPEC.md §6.2 & §9)
+    # New-card frontier expected-utility & sampling
     importance_damping_alpha: float = 0.5
+    frontier_target_p_know: float = 0.35
+    frontier_bell_sigma: float = 0.32
     new_card_softmax_temperature: float = 0.25
     new_card_top_k_candidates: int = 100
 
@@ -140,9 +158,11 @@ def load_config(
         catalog_db_path=catalog_db_path,
         user_db_path=user_db_path,
         image_cache_dir=image_cache_dir,
+        definition_cache_dir=data_dir / "definition_cache",
         pexels_api_key=environ.get("PEXELS_API_KEY") or None,
         unsplash_access_key=environ.get("UNSPLASH_ACCESS_KEY") or None,
         image_user_agent=environ.get("VERBADIEI_USER_AGENT") or None,
+        merriam_webster_api_key=environ.get("MERRIAM_WEBSTER_API_KEY") or None,
     )
 
 

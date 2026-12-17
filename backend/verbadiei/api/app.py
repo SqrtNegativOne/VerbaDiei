@@ -20,6 +20,7 @@ from starlette.datastructures import UploadFile
 from verbadiei.api.deps import (
     CatalogDBDep,
     ConfigDep,
+    DefinitionServiceDep,
     ImageServiceDep,
     ImportServiceDep,
     ProfileManagerDep,
@@ -34,6 +35,8 @@ from verbadiei.api.schemas import (
     ClearUserDataResponse,
     CoveragePointOut,
     CreateProfileRequest,
+    DefinitionEntryOut,
+    DefinitionResponse,
     DeleteImportSourceResponse,
     DeleteProfileResponse,
     GlossLookupRequest,
@@ -479,6 +482,54 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         return WordLookupResponse(
             found=True,
             word=LookupWordOut.model_validate(entry),
+        )
+
+    @application.get("/api/definitions/{lemma}", response_model=DefinitionResponse)
+    async def get_enriched_definition(
+        lemma: str,
+        catalog_db: CatalogDBDep,
+        definition_service: DefinitionServiceDep,
+        force_refresh: bool = Query(default=False),
+    ) -> DefinitionResponse:
+        clean_lemma = " ".join(lemma.strip().lower().split())
+        if not clean_lemma:
+            raise HTTPException(status_code=400, detail="Lemma must not be empty")
+
+        if definition_service.enabled:
+            enriched = await definition_service.get_or_fetch_definition(
+                clean_lemma, force_refresh=force_refresh
+            )
+            if enriched:
+                return DefinitionResponse(
+                    enabled=True,
+                    source="merriam_webster",
+                    lemma=clean_lemma,
+                    entries=[DefinitionEntryOut.model_validate(e) for e in enriched],
+                )
+
+        fallback = await asyncio.to_thread(lookup_single_word, catalog_db, clean_lemma)
+        if fallback is not None:
+            return DefinitionResponse(
+                enabled=definition_service.enabled,
+                source="catalog",
+                lemma=fallback.lemma,
+                entries=[
+                    DefinitionEntryOut(
+                        pos=group.pos,
+                        ipa=group.ipa,
+                        senses=[s.gloss for s in group.senses],
+                        source="catalog",
+                        attribution="Wiktionary (Kaikki)",
+                    )
+                    for group in fallback.entries
+                ],
+            )
+
+        return DefinitionResponse(
+            enabled=definition_service.enabled,
+            source="none",
+            lemma=clean_lemma,
+            entries=[],
         )
 
     # ------------------------------------------------------------------

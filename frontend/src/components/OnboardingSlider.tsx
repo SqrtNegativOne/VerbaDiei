@@ -180,7 +180,6 @@ export function OnboardingSlider({
       className="onboarding-card card-enter"
       aria-label="Initial English level estimate"
     >
-      <p className="onboarding-eyebrow">Quick Calibration</p>
       <h1 className="onboarding-title">Where would you place your English?</h1>
 
       <div className="onboarding-readout-block">

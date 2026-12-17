@@ -739,20 +739,20 @@ class TestSubprocessImageWorker:
             finally:
                 svc.close()
 
-    async def test_process_pool_runs_in_isolated_os_process(
+    async def test_worker_pool_runs_in_background_thread(
         self, seeded_catalog_path: Path, tmp_path: Path
     ) -> None:
-        import os
+        import threading
 
         cfg = _make_config(tmp_path, seeded_catalog_path)
         with CatalogDB(seeded_catalog_path, read_only=True) as cat:
             svc = ImageService(cat, cfg, use_process_pool=True, max_workers=1)
             try:
-                pool = svc._get_process_pool()
+                pool = svc._get_worker_pool()
                 loop = asyncio.get_running_loop()
-                worker_pid = await loop.run_in_executor(pool, os.getpid)
-                assert isinstance(worker_pid, int)
-                assert worker_pid != os.getpid()
+                worker_tid = await loop.run_in_executor(pool, threading.get_ident)
+                assert isinstance(worker_tid, int)
+                assert worker_tid != threading.get_ident()
             finally:
                 svc.close(wait=True)
                 assert svc._pool is None

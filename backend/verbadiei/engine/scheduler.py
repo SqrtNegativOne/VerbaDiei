@@ -25,8 +25,10 @@ from verbadiei.db.catalog_schema import (
 from verbadiei.db.user_schema import ReviewLogEntry, UserDB, UserSettings
 from verbadiei.domains import (
     TECHNICAL_DOMAINS,
+    classify_register_domains,
     classify_technical_domains,
     is_card_technical,
+    merge_domains,
 )
 from verbadiei.engine.fsrs_replay import (
     CardFSRSState,
@@ -79,6 +81,7 @@ class CardFront:
     mode: Literal["word", "sentence"]
     word: str
     sentence: str | None
+    pos_hint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -201,12 +204,15 @@ def resolve_card_technical_info(
     card_topics_map: Mapping[str, Sequence[str]] | None,
     *,
     use_precomputed: bool,
+    sense_tags: Sequence[Sequence[str]] | None = None,
 ) -> tuple[bool, tuple[str, ...]]:
-    """Resolve `(is_technical, technical_domains)` for both v2 and legacy/seed catalogs."""
+    """Resolve ``(is_technical, technical_domains)`` for both v2/v3 and legacy/seed catalogs."""
     if use_precomputed:
         return card.is_technical, card.technical_domains
     topics = card_topics_map.get(card.card_id, ()) if card_topics_map else ()
-    domains = classify_technical_domains(topics)
+    topic_domains = classify_technical_domains(topics)
+    register_domains = classify_register_domains(sense_tags) if sense_tags else ()
+    domains = merge_domains(topic_domains, register_domains)
     is_tech = is_card_technical(
         prevalence_z=card.prevalence_z,
         domains=domains,
@@ -219,28 +225,43 @@ def _build_card_front(
     card: CardRecord,
     senses: Sequence[SenseRecord],
     state: CardFSRSState | None,
+    *,
+    pos_hint: str | None = None,
 ) -> CardFront:
     """Render bare word or rotated Wiktionary example sentence (SPEC.md §7.2).
 
-    Single-sense cards and initial reviews (reps == 0) always show the bare word.
-    Multi-sense cluster cards with reps >= 1 rotate across senses that carry an
-    example sentence using ``(state.reps - 1) % len(senses_with_examples)``.
+    Per Paul Nation's SLA research, primary single-cluster cards stay bare-word
+    on initial exposure (with ``pos_hint`` only for multi-POS lemmas). Secondary
+    disambiguated meaning clusters (``unlock_after_card_id is not None``) use a
+    contextual example sentence when available, and multi-sense primary cards
+    rotate across example sentences once ``state.reps >= 1``.
     """
     display = card.display_text
-    if len(senses) > 1 and state is not None and state.reps >= 1:
-        with_examples = [
-            s.example_sentence.strip()
-            for s in senses
-            if s.example_sentence and s.example_sentence.strip()
-        ]
-        if with_examples:
+    with_examples = [
+        s.example_sentence.strip()
+        for s in senses
+        if s.example_sentence and s.example_sentence.strip()
+    ]
+    if with_examples:
+        if card.unlock_after_card_id is not None:
+            idx = (
+                (state.reps - 1) if (state is not None and state.reps >= 1) else 0
+            ) % len(with_examples)
+            return CardFront(
+                mode="sentence",
+                word=display,
+                sentence=with_examples[idx],
+                pos_hint=None,
+            )
+        if len(senses) > 1 and state is not None and state.reps >= 1:
             idx = (state.reps - 1) % len(with_examples)
             return CardFront(
                 mode="sentence",
                 word=display,
                 sentence=with_examples[idx],
+                pos_hint=None,
             )
-    return CardFront(mode="word", word=display, sentence=None)
+    return CardFront(mode="word", word=display, sentence=None, pos_hint=pos_hint)
 
 
 class StudyEngine:
@@ -261,10 +282,17 @@ class StudyEngine:
         self._rng = rng if rng is not None else np.random.default_rng()
         self._has_precomputed_tech: bool | None = None
         self._card_topics_cache: dict[str, list[str]] | None = None
+        self._card_sense_tags_cache: dict[str, list[list[str]]] | None = None
         self._available_domains_cache: list[dict[str, Any]] | None = None
         self._prior_sample_bands_cache: list[dict[str, Any]] | None = None
 
     # -- Technical domain resolution & post-placement setup ------------------
+
+    def _pos_hint_for_card(self, card: CardRecord) -> str | None:
+        """Return ``card.pos`` when the lemma has >1 distinct POS among primary cards."""
+        if card.lemma in self.catalog_db.get_multi_pos_lemmas():
+            return card.pos
+        return None
 
     def _catalog_has_precomputed_technical(self) -> bool:
         if self._has_precomputed_tech is None:
@@ -278,18 +306,34 @@ class StudyEngine:
             self._card_topics_cache = self.catalog_db.get_all_card_topics()
         return self._card_topics_cache
 
+    def _get_card_sense_tags_map(self) -> dict[str, list[list[str]]]:
+        """Lazy sense-tag map used only on legacy catalogs lacking precomputed columns."""
+        if self._card_sense_tags_cache is None:
+            primary = self.catalog_db.get_all_primary_cards()
+            senses_map = self.catalog_db.get_senses_for_cards(
+                [c.card_id for c in primary]
+            )
+            self._card_sense_tags_cache = {
+                cid: [s.tags for s in senses] for cid, senses in senses_map.items()
+            }
+        return self._card_sense_tags_cache
+
     def _resolve_card_technical_info(
         self,
         card: CardRecord,
         card_topics_map: Mapping[str, Sequence[str]] | None = None,
     ) -> tuple[bool, tuple[str, ...]]:
         use_precomputed = self._catalog_has_precomputed_technical()
-        if not use_precomputed and card_topics_map is None:
-            card_topics_map = self._get_card_topics_map()
+        sense_tags: Sequence[Sequence[str]] | None = None
+        if not use_precomputed:
+            if card_topics_map is None:
+                card_topics_map = self._get_card_topics_map()
+            sense_tags = self._get_card_sense_tags_map().get(card.card_id)
         return resolve_card_technical_info(
             card,
             card_topics_map,
             use_precomputed=use_precomputed,
+            sense_tags=sense_tags,
         )
 
     def get_available_technical_domains(self) -> list[dict[str, Any]]:
@@ -305,10 +349,18 @@ class StudyEngine:
         else:
             use_precomputed = self._catalog_has_precomputed_technical()
             topics_map = None if use_precomputed else self._get_card_topics_map()
+            sense_tags_map = None if use_precomputed else self._get_card_sense_tags_map()
             counts = {d.id: 0 for d in TECHNICAL_DOMAINS}
             for card in self.catalog_db.get_all_primary_cards():
                 is_tech, doms = resolve_card_technical_info(
-                    card, topics_map, use_precomputed=use_precomputed
+                    card,
+                    topics_map,
+                    use_precomputed=use_precomputed,
+                    sense_tags=(
+                        sense_tags_map.get(card.card_id)
+                        if sense_tags_map is not None
+                        else None
+                    ),
                 )
                 if not is_tech:
                     continue
@@ -962,16 +1014,45 @@ class StudyEngine:
 
         use_precomputed = self._catalog_has_precomputed_technical()
         topics_map = None if use_precomputed else self._get_card_topics_map()
+        sense_tags_map = None if use_precomputed else self._get_card_sense_tags_map()
 
         non_imputed_unseen = [c for c in unseen_cards if not c.is_imputed]
         clean_general_unseen = [
             c
             for c in non_imputed_unseen
             if not resolve_card_technical_info(
-                c, topics_map, use_precomputed=use_precomputed
+                c,
+                topics_map,
+                use_precomputed=use_precomputed,
+                sense_tags=(
+                    sense_tags_map.get(c.card_id)
+                    if sense_tags_map is not None
+                    else None
+                ),
             )[0]
         ]
-        if len(clean_general_unseen) >= 20:
+        if len(clean_general_unseen) >= 200:
+            min_cd = self.config.placement_min_subtlex_cd
+            fallback_cd = self.config.placement_fallback_subtlex_cd
+            everyday_unseen = [
+                c
+                for c in clean_general_unseen
+                if c.subtlex_cd is not None and c.subtlex_cd >= min_cd
+            ]
+            if len(everyday_unseen) >= 50:
+                candidate_unseen = everyday_unseen
+            else:
+                fallback_unseen = [
+                    c
+                    for c in clean_general_unseen
+                    if c.subtlex_cd is not None and c.subtlex_cd >= fallback_cd
+                ]
+                candidate_unseen = (
+                    fallback_unseen
+                    if len(fallback_unseen) >= 50
+                    else clean_general_unseen
+                )
+        elif len(clean_general_unseen) >= 20:
             candidate_unseen = clean_general_unseen
         elif non_imputed_unseen:
             candidate_unseen = non_imputed_unseen
@@ -1003,6 +1084,7 @@ class StudyEngine:
             card,
             {card.card_id: topics} if not use_precomputed else None,
             use_precomputed=use_precomputed,
+            sense_tags=[s.tags for s in senses] if not use_precomputed else None,
         )
         fsrs_states = replay_all_cards(
             all_reviews,
@@ -1023,7 +1105,12 @@ class StudyEngine:
             senses=senses,
             topics=topics,
             technical_domains=list(resolved_domains),
-            front=CardFront(mode="word", word=card.display_text, sentence=None),
+            front=CardFront(
+                mode="word",
+                word=card.display_text,
+                sentence=None,
+                pos_hint=self._pos_hint_for_card(card),
+            ),
             grading_mode=settings.grading_mode,
             interval_previews=previews,
             placement_progress=progress,
@@ -1086,8 +1173,14 @@ class StudyEngine:
                 chosen_due,
                 {chosen_due.card_id: topics} if not use_precomputed else None,
                 use_precomputed=use_precomputed,
+                sense_tags=[s.tags for s in senses] if not use_precomputed else None,
             )
-            front = _build_card_front(chosen_due, senses, state)
+            front = _build_card_front(
+                chosen_due,
+                senses,
+                state,
+                pos_hint=self._pos_hint_for_card(chosen_due),
+            )
             previews = preview_intervals(
                 state,
                 now_utc,
@@ -1126,8 +1219,16 @@ class StudyEngine:
                     chosen_new,
                     {chosen_new.card_id: topics} if not use_precomputed else None,
                     use_precomputed=use_precomputed,
+                    sense_tags=(
+                        [s.tags for s in senses] if not use_precomputed else None
+                    ),
                 )
-                front = _build_card_front(chosen_new, senses, None)
+                front = _build_card_front(
+                    chosen_new,
+                    senses,
+                    None,
+                    pos_hint=self._pos_hint_for_card(chosen_new),
+                )
                 previews = preview_intervals(
                     None,
                     now_utc,
@@ -1414,10 +1515,18 @@ class StudyEngine:
         allowed_domains = set(settings.allowed_technical_domains)
         use_precomputed = self._catalog_has_precomputed_technical()
         topics_map = None if use_precomputed else self._get_card_topics_map()
+        sense_tags_map = None if use_precomputed else self._get_card_sense_tags_map()
         filtered: list[CardRecord] = []
         for card in eligible_cards:
             is_tech, card_domains = resolve_card_technical_info(
-                card, topics_map, use_precomputed=use_precomputed
+                card,
+                topics_map,
+                use_precomputed=use_precomputed,
+                sense_tags=(
+                    sense_tags_map.get(card.card_id)
+                    if sense_tags_map is not None
+                    else None
+                ),
             )
             if not is_tech or bool(set(card_domains) & allowed_domains):
                 filtered.append(card)
@@ -1484,7 +1593,17 @@ class StudyEngine:
             dtype=np.float64,
             count=len(general_cards),
         )
-        priorities = importances * (1.0 - p_knows)
+        # Expected Frontier Utility: Gaussian window centered at frontier_target_p_know
+        # (sigma = frontier_bell_sigma) so high-value words right at the user's learning
+        # frontier outrank both already-known words (p_know -> 1) and overly obscure
+        # outliers (p_know -> 0). Clamped >= 1e-3 so extreme theta never zeroes out.
+        target_p = float(self.config.frontier_target_p_know)
+        sigma_p = max(float(self.config.frontier_bell_sigma), 1e-3)
+        frontier_bell = np.maximum(
+            np.exp(-0.5 * ((p_knows - target_p) / sigma_p) ** 2),
+            1e-3,
+        )
+        priorities = importances * (1.0 - p_knows) * frontier_bell
 
         order = np.argsort(-priorities, kind="mergesort")
         top_k = max(1, int(self.config.new_card_top_k_candidates))

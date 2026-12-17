@@ -37,6 +37,7 @@ export function PostPlacementSetup({
   onComplete,
   onNotify,
 }: PostPlacementSetupProps) {
+  const [step, setStep] = useState<1 | 2>(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [level, setLevel] = useState<UserLevelProfileOut | null>(null);
@@ -127,54 +128,75 @@ export function PostPlacementSetup({
 
   if (loading) {
     return (
-      <div className="calm-center" aria-live="polite" aria-label="Loading calibration results">
+      <div
+        className="calm-center"
+        aria-live="polite"
+        aria-label="Loading calibration results"
+      >
         <div className="loading-dot" />
       </div>
     );
   }
 
+  if (step === 1) {
+    return (
+      <section
+        key="setup-step-1"
+        className="setup-card setup-card-reveal card-enter"
+        aria-label="Calibration complete"
+      >
+        <div className="setup-section setup-reveal">
+          <span className="setup-complete-pill">Calibration complete</span>
+          {level ? (
+            <>
+              <div className="level-badge-row">
+                <span className="tier-pill">{level.tier_short}</span>
+                <h1 className="setup-level-title">{level.tier_title}</h1>
+              </div>
+              <div className="setup-vocab-stat">
+                <span className="setup-vocab-num">
+                  ~{level.estimated_vocab_size.toLocaleString()}
+                </span>
+                <span className="setup-vocab-unit">estimated words</span>
+              </div>
+              <p className="setup-comparison">{level.comparison_headline}</p>
+              {level.tier_certs && (
+                <p className="setup-certs">{level.tier_certs}</p>
+              )}
+            </>
+          ) : (
+            <h1 className="setup-level-title">Your frontier is calibrated</h1>
+          )}
+        </div>
+
+        <div className="setup-footer">
+          <button
+            type="button"
+            className="primary-btn setup-cta"
+            onClick={() => setStep(2)}
+          >
+            Continue
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
+      key="setup-step-2"
       className="setup-card card-enter"
-      aria-label="Calibration complete and study setup"
+      aria-label="Set up daily study"
     >
-      {/* Section 1: Calibrated Level */}
-      <div className="setup-section setup-reveal">
-        <p className="onboarding-eyebrow">Calibration Complete</p>
-        {level ? (
-          <>
-            <div className="level-badge-row">
-              <span className="tier-pill">{level.tier_short}</span>
-              <h1 className="setup-level-title">{level.tier_title}</h1>
-            </div>
-            <div className="setup-vocab-stat">
-              <span className="setup-vocab-num">
-                ~{level.estimated_vocab_size.toLocaleString()}
-              </span>
-              <span className="setup-vocab-unit">estimated words</span>
-            </div>
-            <p className="setup-comparison">{level.comparison_headline}</p>
-            {level.tier_certs && (
-              <p className="setup-certs">{level.tier_certs}</p>
-            )}
-          </>
-        ) : (
-          <h1 className="setup-level-title">Your frontier is calibrated</h1>
-        )}
-      </div>
-
-      <div className="setup-divider" />
-
-      {/* Section 2: How Daily Study Works */}
       <div className="setup-section">
-        <h2 className="setup-section-heading">How daily study works</h2>
+        <h1 className="setup-level-title">Set up daily study</h1>
         <ul className="setup-bullets">
           <li>
             <strong>Spaced repetition</strong> — Missed words return soon;
-            mastered words stretch to weeks and months.
+            remembered words stretch to weeks and months.
           </li>
           <li>
-            <strong>Adaptive frontier</strong> — New words are chosen right at
+            <strong>Adaptive frontier</strong> — New words are picked right at
             the edge of your vocabulary.
           </li>
           <li>
@@ -186,13 +208,14 @@ export function PostPlacementSetup({
 
       <div className="setup-divider" />
 
-      {/* Section 3: Pick Your Study Mode */}
       <div className="setup-section setup-controls">
-        <h2 className="setup-section-heading">Pick your study mode</h2>
-
         <div className="field-group">
           <span className="field-label">Daily budget</span>
-          <div className="segmented" role="radiogroup" aria-label="Daily budget mode">
+          <div
+            className="segmented"
+            role="radiogroup"
+            aria-label="Daily budget mode"
+          >
             {BUDGET_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -230,7 +253,11 @@ export function PostPlacementSetup({
 
         <div className="field-group">
           <span className="field-label">Grading style</span>
-          <div className="segmented" role="radiogroup" aria-label="Grading style">
+          <div
+            className="segmented"
+            role="radiogroup"
+            aria-label="Grading style"
+          >
             {GRADING_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -322,7 +349,7 @@ export function PostPlacementSetup({
         )}
       </div>
 
-      <div className="setup-footer">
+      <div className="setup-footer setup-footer-stack">
         <button
           type="button"
           className="primary-btn setup-cta"
@@ -330,6 +357,14 @@ export function PostPlacementSetup({
           onClick={() => void handleStartStudying()}
         >
           {saving ? "Starting…" : "Start studying"}
+        </button>
+        <button
+          type="button"
+          className="ghost-link-btn"
+          disabled={saving}
+          onClick={() => setStep(1)}
+        >
+          Back
         </button>
       </div>
     </section>

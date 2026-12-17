@@ -9,6 +9,11 @@ import {
 import { createPortal } from "react-dom";
 import { lookupGlossWords } from "../api/client";
 import type { LookupWordOut } from "../types/api";
+import {
+  fetchWordLookupCached,
+  getCachedWordLookup,
+  seedWordLookupCache,
+} from "../utils/wordLookup";
 import { GlossText } from "./GlossText";
 
 export interface PopoverStackItem {
@@ -26,7 +31,7 @@ interface WordLookupPopoverProps {
   onClose: () => void;
 }
 
-const NESTED_DWELL_MS = 320;
+const NESTED_DWELL_MS = 220;
 const MAX_CHAIN_DEPTH = 5;
 const VIEWPORT_MARGIN = 14;
 const ANCHOR_GAP = 10;
@@ -45,6 +50,7 @@ export function WordLookupPopover({
 }: WordLookupPopoverProps) {
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const nestedDwellTimerRef = useRef<number | null>(null);
+  const nestedSeqRef = useRef<number>(0);
 
   const current = stack[stack.length - 1];
   const previous = stack.length > 1 ? stack[stack.length - 2] : null;
@@ -66,7 +72,13 @@ export function WordLookupPopover({
     ready: false,
   });
 
+  const visitedLemmas = useMemo(
+    () => new Set(stack.map((item) => item.entry.lemma)),
+    [stack]
+  );
+
   const clearNestedTimer = useCallback(() => {
+    nestedSeqRef.current += 1;
     if (nestedDwellTimerRef.current !== null) {
       window.clearTimeout(nestedDwellTimerRef.current);
       nestedDwellTimerRef.current = null;
@@ -102,6 +114,7 @@ export function WordLookupPopover({
     lookupGlossWords(texts, current.entry.lemma, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;
+        seedWordLookupCache(res.words);
         nestedLookupCache.set(lemmaKey, res.words);
         setNestedMap(res.words);
       })
@@ -176,17 +189,44 @@ export function WordLookupPopover({
     return () => window.removeEventListener("keydown", handleKey, true);
   }, [onClose]);
 
+  const resolveAndDrill = useCallback(
+    (surfaceKey: string, preloaded: LookupWordOut | null, seq: number) => {
+      if (!canDrill) return;
+
+      const finish = (entry: LookupWordOut | null) => {
+        if (!entry || nestedSeqRef.current !== seq) return;
+        if (visitedLemmas.has(entry.lemma)) return;
+        onDrillWord(surfaceKey, entry);
+      };
+
+      if (preloaded) {
+        finish(preloaded);
+        return;
+      }
+
+      const cached = getCachedWordLookup(surfaceKey);
+      if (cached !== undefined) {
+        finish(cached);
+        return;
+      }
+
+      void fetchWordLookupCached(surfaceKey).then(finish);
+    },
+    [canDrill, visitedLemmas, onDrillWord]
+  );
+
   const handleNestedWordEnter = useCallback(
-    (surfaceKey: string, entry: LookupWordOut) => {
+    (surfaceKey: string, entry: LookupWordOut | null) => {
       if (!canDrill) return;
       clearNestedTimer();
+      const seq = ++nestedSeqRef.current;
       setHoveredNestedKey(surfaceKey);
       nestedDwellTimerRef.current = window.setTimeout(() => {
         nestedDwellTimerRef.current = null;
-        onDrillWord(surfaceKey, entry);
+        resolveAndDrill(surfaceKey, entry, seq);
       }, NESTED_DWELL_MS);
     },
-    [canDrill, clearNestedTimer, onDrillWord]
+    [canDrill, clearNestedTimer, resolveAndDrill]
   );
 
   const handleNestedWordLeave = useCallback(() => {
@@ -195,26 +235,25 @@ export function WordLookupPopover({
   }, [clearNestedTimer]);
 
   const handleNestedWordClick = useCallback(
-    (surfaceKey: string, entry: LookupWordOut) => {
+    (surfaceKey: string, entry: LookupWordOut | null) => {
       if (!canDrill) return;
       clearNestedTimer();
-      onDrillWord(surfaceKey, entry);
+      const seq = ++nestedSeqRef.current;
+      resolveAndDrill(surfaceKey, entry, seq);
     },
-    [canDrill, clearNestedTimer, onDrillWord]
+    [canDrill, clearNestedTimer, resolveAndDrill]
   );
 
   const filteredNestedMap = useMemo(() => {
     if (!canDrill || !current) return {};
-    // Avoid chaining back to any lemma already on the breadcrumb stack
-    const visited = new Set(stack.map((item) => item.entry.lemma));
     const filtered: Record<string, LookupWordOut> = {};
     for (const [k, v] of Object.entries(nestedMap)) {
-      if (!visited.has(v.lemma)) {
+      if (!visitedLemmas.has(v.lemma)) {
         filtered[k] = v;
       }
     }
     return filtered;
-  }, [canDrill, current, nestedMap, stack]);
+  }, [canDrill, current, nestedMap, visitedLemmas]);
 
   if (!current) return null;
 
@@ -280,6 +319,7 @@ export function WordLookupPopover({
                   <GlossText
                     text={sense.gloss}
                     lookupMap={filteredNestedMap}
+                    excludeLemma={entry.lemma}
                     activeKey={hoveredNestedKey}
                     onWordEnter={handleNestedWordEnter}
                     onWordLeave={handleNestedWordLeave}

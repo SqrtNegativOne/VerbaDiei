@@ -81,6 +81,64 @@ TECHNICAL_DOMAINS: tuple[TechnicalDomainDef, ...] = (
         label="Crafts & Industry",
         description="Manufacturing, carpentry, metalworking, mining, horology, brewing",
     ),
+    TechnicalDomainDef(
+        id="dated_historical",
+        label="Dated & Historical",
+        description="Dated, old-fashioned, and historical terms no longer in common modern use",
+    ),
+    TechnicalDomainDef(
+        id="archaic_obsolete",
+        label="Archaic & Obsolete",
+        description="Archaic, obsolete, and antiquarian vocabulary from older literature",
+    ),
+    TechnicalDomainDef(
+        id="slang_informal",
+        label="Slang & Informal",
+        description="Slang, colloquial, informal, dialectal, and vulgar expressions",
+    ),
+)
+
+REGISTER_DOMAIN_IDS: frozenset[str] = frozenset(
+    {"dated_historical", "archaic_obsolete", "slang_informal"}
+)
+
+_ARCHAIC_OBSOLETE_TAGS: frozenset[str] = frozenset({"archaic", "obsolete"})
+_DATED_HISTORICAL_TAGS: frozenset[str] = frozenset({"dated", "historical"})
+_SLANG_INFORMAL_TAGS: frozenset[str] = frozenset(
+    {
+        "slang",
+        "informal",
+        "colloquial",
+        "vulgar",
+        "dialectal",
+        "regional",
+        "offensive",
+        # Sub-national / localized regional varieties (broad US/UK/AU/CA/NZ stay general)
+        "yorkshire",
+        "east-midlands",
+        "west-country",
+        "lancashire",
+        "cornwall",
+        "devon",
+        "geordie",
+        "scouse",
+        "cockney",
+        "ulster",
+        "appalachia",
+        "northern-england",
+        "scottish",
+        "scotland",
+        "hiberno-english",
+        "india",
+        "indian",
+        "singapore",
+        "philippines",
+        "hong-kong",
+        "jamaica",
+        "caribbean",
+        "south-africa",
+        "newfoundland",
+    }
 )
 
 VALID_TECHNICAL_DOMAIN_IDS: frozenset[str] = frozenset(d.id for d in TECHNICAL_DOMAINS)
@@ -261,7 +319,7 @@ _TOPIC_TO_DOMAIN: dict[str, str] = {
     "taxation": "law_government",
     "heraldry": "law_government",
     "feudalism": "law_government",
-    "historical": "law_government",
+    "historical": "dated_historical",
     # Finance & Business
     "business": "finance_business",
     "finance": "finance_business",
@@ -519,6 +577,55 @@ def classify_technical_domains(
     return tuple(chosen)
 
 
+def classify_register_domains(
+    sense_tags: Iterable[Iterable[str]],
+) -> tuple[str, ...]:
+    """Classify card-level register/era domains when ALL senses share a register class.
+
+    Keeps archaic/obsolete, dated/historical, and slang/informal cards in the catalog
+    as opt-in categories rather than dropping them or polluting everyday general English.
+    """
+    tag_sets = [
+        {t.strip().lower() for t in tags if isinstance(t, str) and t.strip()}
+        for tags in sense_tags
+    ]
+    if not tag_sets:
+        return ()
+
+    domains: list[str] = []
+    # Era/obsolescence buckets:
+    # - All senses archaic/obsolete -> archaic_obsolete
+    # - All senses dated/historical (or mix of dated/historical + archaic/obsolete) -> dated_historical
+    all_archaic_obs = all(bool(ts & _ARCHAIC_OBSOLETE_TAGS) for ts in tag_sets)
+    all_era = all(
+        bool(ts & (_DATED_HISTORICAL_TAGS | _ARCHAIC_OBSOLETE_TAGS))
+        for ts in tag_sets
+    )
+    if all_archaic_obs:
+        domains.append("archaic_obsolete")
+    elif all_era:
+        domains.append("dated_historical")
+
+    # Slang/informal bucket: all senses are slang/informal/colloquial/vulgar/dialectal
+    if all(bool(ts & _SLANG_INFORMAL_TAGS) for ts in tag_sets):
+        domains.append("slang_informal")
+
+    order = {d.id: i for i, d in enumerate(TECHNICAL_DOMAINS)}
+    domains.sort(key=lambda d_id: order.get(d_id, 999))
+    return tuple(domains)
+
+
+def merge_domains(*domain_groups: Iterable[str]) -> tuple[str, ...]:
+    """Union multiple domain ID iterables preserving canonical TECHNICAL_DOMAINS order."""
+    seen: set[str] = set()
+    for grp in domain_groups:
+        for d in grp:
+            if d in VALID_TECHNICAL_DOMAIN_IDS:
+                seen.add(d)
+    order = {d.id: i for i, d in enumerate(TECHNICAL_DOMAINS)}
+    return tuple(sorted(seen, key=lambda d_id: order.get(d_id, 999)))
+
+
 def is_card_technical(
     *,
     prevalence_z: float,
@@ -526,21 +633,23 @@ def is_card_technical(
     subtlex_cd: float | None = None,
     all_senses_tagged: bool = False,
 ) -> bool:
-    """Determine whether a card should be treated as technical / domain-specific.
+    """Determine whether a card should be gated behind opt-in domains.
 
-    Everyday high-prevalence words (`prevalence_z >= 1.5`, known by >93% of native
-    speakers, e.g. 'water', 'cell', 'law') are never gated as technical jargon.
-    Specialized cards (`prevalence_z < 1.5`) with at least one classified domain are
-    flagged technical if all senses are domain-tagged, OR if their everyday dispersion
+    Register/era domains (dated_historical, archaic_obsolete, slang_informal) are
+    always gated so they stay excluded from placement and opt-in during Study.
+    Everyday high-prevalence subject words (`prevalence_z >= 1.5`, known by >93% of
+    native speakers, e.g. 'water', 'cell', 'law') are never gated as technical jargon.
+    Specialized subject cards (`prevalence_z < 1.5`) with at least one classified domain
+    are flagged technical if all senses are domain-tagged, OR if their everyday dispersion
     is low (`subtlex_cd is None or subtlex_cd < 1.8`), OR if `prevalence_z < 1.0`.
     """
     dom_tuple = tuple(domains)
     if not dom_tuple:
         return False
+    if any(d in REGISTER_DOMAIN_IDS for d in dom_tuple):
+        return True
     if prevalence_z >= 1.5:
         return False
     if all_senses_tagged or prevalence_z < 1.0:
-        return True
-    if subtlex_cd is None or subtlex_cd < 1.8:
         return True
     return False

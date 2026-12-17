@@ -57,6 +57,7 @@ class CardFrontOut(BaseModel):
     mode: Literal["word", "sentence"]
     word: str
     sentence: str | None = None
+    pos_hint: str | None = None
 
 
 class IntervalPreviewOut(BaseModel):
@@ -463,3 +464,20 @@ class GlossLookupResponse(BaseModel):
 class WordLookupResponse(BaseModel):
     found: bool
     word: LookupWordOut | None = None
+
+
+class DefinitionEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    pos: str
+    ipa: str | None = None
+    senses: list[str] = Field(default_factory=list)
+    source: str
+    attribution: str = ""
+
+
+class DefinitionResponse(BaseModel):
+    enabled: bool
+    source: str
+    lemma: str
+    entries: list[DefinitionEntryOut] = Field(default_factory=list)

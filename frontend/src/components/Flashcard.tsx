@@ -55,7 +55,7 @@ interface GradeMeta {
   toneClass: string;
 }
 
-const GRADE_META: Record<Rating, GradeMeta> = {
+const STUDY_GRADE_META: Record<Rating, GradeMeta> = {
   again: {
     rating: "again",
     label: "Again",
@@ -87,6 +87,18 @@ const GRADE_META: Record<Rating, GradeMeta> = {
     wash: "var(--grade-easy-wash)",
     color: "var(--grade-easy)",
     toneClass: "tone-easy",
+  },
+};
+
+const PLACEMENT_GRADE_META: Record<Rating, GradeMeta> = {
+  ...STUDY_GRADE_META,
+  again: {
+    ...STUDY_GRADE_META.again,
+    label: "No idea",
+  },
+  good: {
+    ...STUDY_GRADE_META.good,
+    label: "Knew it",
   },
 };
 
@@ -177,6 +189,10 @@ export function Flashcard({
   onFlip,
   onGrade,
 }: FlashcardProps) {
+  // Lock calibration cards to 2-button left/right grading regardless of study gradingMode
+  const effectiveGradingMode: GradingMode = isPlacement ? "2btn" : gradingMode;
+  const gradeMetaMap = isPlacement ? PLACEMENT_GRADE_META : STUDY_GRADE_META;
+
   const [drag, setDrag] = useState<DragState>({
     active: false,
     dx: 0,
@@ -305,7 +321,7 @@ export function Flashcard({
         commitGradeWithMotion("again");
       } else if (
         (e.key === "ArrowDown" || key === "2" || key === "k") &&
-        gradingMode === "4btn"
+        effectiveGradingMode === "4btn"
       ) {
         e.preventDefault();
         commitGradeWithMotion("hard");
@@ -314,7 +330,7 @@ export function Flashcard({
         commitGradeWithMotion("good");
       } else if (
         (e.key === "ArrowUp" || key === "4" || key === ";") &&
-        (gradingMode === "3btn" || gradingMode === "4btn")
+        (effectiveGradingMode === "3btn" || effectiveGradingMode === "4btn")
       ) {
         e.preventDefault();
         commitGradeWithMotion("easy");
@@ -323,7 +339,7 @@ export function Flashcard({
 
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [isFlipped, disabled, gradingMode, commitGradeWithMotion]);
+  }, [isFlipped, disabled, effectiveGradingMode, commitGradeWithMotion]);
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!isFlipped || disabled || exiting) return;
@@ -408,7 +424,11 @@ export function Flashcard({
 
     const dx = e.clientX - state.startX;
     const dy = e.clientY - state.startY;
-    const { rating, distance } = resolveSwipeRating(dx, dy, gradingMode);
+    const { rating, distance } = resolveSwipeRating(
+      dx,
+      dy,
+      effectiveGradingMode
+    );
     const speed = Math.hypot(state.vx, state.vy);
     const flickCommitted =
       distance >= FLICK_MIN_DISTANCE && speed >= FLICK_VELOCITY_THRESHOLD;
@@ -430,14 +450,15 @@ export function Flashcard({
     const { rating, distance } = resolveSwipeRating(
       drag.dx,
       drag.dy,
-      gradingMode
+      effectiveGradingMode
     );
     const progress = Math.min(1, distance / COMMIT_THRESHOLD);
     return { rating, progress };
-  }, [drag, exiting, gradingMode]);
+  }, [drag, exiting, effectiveGradingMode]);
 
-  const allowUp = gradingMode === "3btn" || gradingMode === "4btn";
-  const allowDown = gradingMode === "4btn";
+  const allowUp =
+    effectiveGradingMode === "3btn" || effectiveGradingMode === "4btn";
+  const allowDown = effectiveGradingMode === "4btn";
   const visualDragDy =
     drag.dy < 0
       ? allowUp
@@ -458,16 +479,23 @@ export function Flashcard({
   const dragScale = exiting ? 0.94 : 1;
 
   const visibleButtons: GradeMeta[] = useMemo(() => {
-    if (gradingMode === "2btn") {
-      return [GRADE_META.again, GRADE_META.good];
+    if (effectiveGradingMode === "2btn") {
+      return [gradeMetaMap.again, gradeMetaMap.good];
     }
-    if (gradingMode === "3btn") {
-      return [GRADE_META.again, GRADE_META.good, GRADE_META.easy];
+    if (effectiveGradingMode === "3btn") {
+      return [gradeMetaMap.again, gradeMetaMap.good, gradeMetaMap.easy];
     }
-    return [GRADE_META.again, GRADE_META.hard, GRADE_META.good, GRADE_META.easy];
-  }, [gradingMode]);
+    return [
+      gradeMetaMap.again,
+      gradeMetaMap.hard,
+      gradeMetaMap.good,
+      gradeMetaMap.easy,
+    ];
+  }, [effectiveGradingMode, gradeMetaMap]);
 
-  const activeMeta = activeSwipe.rating ? GRADE_META[activeSwipe.rating] : null;
+  const activeMeta = activeSwipe.rating
+    ? gradeMetaMap[activeSwipe.rating]
+    : null;
   const activePreview = activeSwipe.rating
     ? intervalPreviews[activeSwipe.rating]
     : undefined;
@@ -477,6 +505,7 @@ export function Flashcard({
   return (
     <div className="card-viewport">
       <div className="card-perspective">
+        <div className="card-deck-underlay" aria-hidden="true" />
         <div
           key={`${card.card_id}:${instanceKey}`}
           className="card-enter-stage"
@@ -514,7 +543,12 @@ export function Flashcard({
                         {renderHighlightedSentence(front.sentence, frontWord)}
                       </p>
                     ) : (
-                      <h1 className="card-front-word">{frontWord}</h1>
+                      <>
+                        <h1 className="card-front-word">{frontWord}</h1>
+                        {front.pos_hint && (
+                          <span className="card-front-pos">{front.pos_hint}</span>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

@@ -11,7 +11,7 @@ from typing import Protocol
 import numpy as np
 
 from pipeline.config import PipelineConfig
-from pipeline.sources import RawEntry, RawSense
+from pipeline.providers.base import RawEntry, RawSense
 from verbadiei.domains import classify_technical_domains
 
 
@@ -171,6 +171,63 @@ def _group_by_parent_gloss(senses: Sequence[RawSense]) -> list[_SenseGroup]:
     return groups
 
 
+def _format_group_embed_text(grp: _SenseGroup) -> str:
+    """Build prefix-free embedding text from a sense group's gloss (no ``lemma (pos):`` prefix).
+
+    For very short glosses (<4 words), appends the first short example sentence if
+    present to give the encoder enough semantic context without cross-sense leakage.
+    """
+    text = grp.primary_gloss.strip()
+    if len(text.split()) < 4:
+        for sense in grp.senses:
+            if sense.example_sentence and len(sense.example_sentence) <= 120:
+                return f"{text} ({sense.example_sentence})"
+    return text
+
+
+def _unit_centroid(vecs: np.ndarray) -> np.ndarray:
+    centroid = np.sum(vecs, axis=0, dtype=np.float64)
+    norm = float(np.linalg.norm(centroid))
+    if norm > 1e-12:
+        centroid = centroid / norm
+    return centroid.astype(np.float32)
+
+
+def _enforce_max_senses(
+    member_groups: Sequence[tuple[_SenseGroup, np.ndarray]],
+    max_senses: int,
+) -> list[tuple[list[_SenseGroup], np.ndarray]]:
+    """Pack or split groups so every emitted card cluster has ``<= max_senses`` senses."""
+    atomic: list[tuple[_SenseGroup, np.ndarray]] = []
+    for grp, vec in member_groups:
+        if len(grp.senses) <= max_senses:
+            atomic.append((grp, vec))
+        else:
+            for i in range(0, len(grp.senses), max_senses):
+                atomic.append(
+                    (_SenseGroup(primary_gloss=grp.primary_gloss, senses=grp.senses[i : i + max_senses]), vec)
+                )
+
+    chunks: list[tuple[list[_SenseGroup], np.ndarray]] = []
+    cur_groups: list[_SenseGroup] = []
+    cur_vecs: list[np.ndarray] = []
+    cur_count = 0
+
+    for grp, vec in atomic:
+        if cur_groups and cur_count + len(grp.senses) > max_senses:
+            chunks.append((cur_groups, _unit_centroid(np.vstack(cur_vecs))))
+            cur_groups = []
+            cur_vecs = []
+            cur_count = 0
+        cur_groups.append(grp)
+        cur_vecs.append(vec)
+        cur_count += len(grp.senses)
+
+    if cur_groups:
+        chunks.append((cur_groups, _unit_centroid(np.vstack(cur_vecs))))
+    return chunks
+
+
 def _agglomerative_merge_groups(
     groups: Sequence[_SenseGroup],
     group_embeddings: np.ndarray,
@@ -178,54 +235,65 @@ def _agglomerative_merge_groups(
     threshold: float,
     max_senses: int,
 ) -> list[tuple[list[_SenseGroup], np.ndarray]]:
-    """Stage 3: agglomeratively merge top-level sense groups above cosine threshold.
+    """Stage 3: average-linkage cosine clustering with ``max_senses`` cap.
 
-    Preserves Wiktionary primary-first ordering by always folding the later cluster
-    into the earlier cluster and capping total senses per cluster at ``max_senses``.
+    Uses ``scipy.cluster.hierarchy`` (average linkage on cosine distance ``1 - sim``)
+    when installed, with an equivalent pure-numpy average-linkage fallback otherwise.
+    Preserves Wiktionary primary-first ordering by sorting clusters by earliest member.
     """
-    # Each cluster tracks: (list of groups, sense count, unnormalized sum of group vectors, unit centroid)
-    clusters: list[dict] = []
-    for idx, grp in enumerate(groups):
-        vec = group_embeddings[idx].astype(np.float64, copy=True)
-        norm = float(np.linalg.norm(vec))
-        unit = vec / norm if norm > 1e-12 else vec
-        clusters.append(
-            {
-                "groups": [grp],
-                "count": len(grp.senses),
-                "sum_vec": unit.copy(),
-                "unit": unit,
-            }
-        )
+    n = len(groups)
+    vecs = np.asarray(group_embeddings, dtype=np.float64)
+    norms = np.linalg.norm(vecs, axis=1, keepdims=True)
+    norms = np.where(norms > 1e-12, norms, 1.0)
+    unit = vecs / norms
 
-    while len(clusters) > 1:
-        best_sim = -2.0
-        best_pair: tuple[int, int] | None = None
+    if n == 1:
+        return _enforce_max_senses([(groups[0], unit[0])], max_senses)
 
-        for i in range(len(clusters)):
-            ci = clusters[i]
-            for j in range(i + 1, len(clusters)):
-                cj = clusters[j]
-                if ci["count"] + cj["count"] > max_senses:
-                    continue
-                sim = float(np.dot(ci["unit"], cj["unit"]))
-                if sim >= threshold and sim > best_sim:
-                    best_sim = sim
-                    best_pair = (i, j)
+    sim_mat = np.clip(unit @ unit.T, -1.0, 1.0)
+    np.fill_diagonal(sim_mat, 1.0)
 
-        if best_pair is None:
-            break
+    grouped_indices: list[list[int]] = []
+    try:
+        from scipy.cluster.hierarchy import fcluster, linkage  # type: ignore[import-not-found]
+        from scipy.spatial.distance import squareform  # type: ignore[import-not-found]
 
-        i, j = best_pair
-        ci = clusters[i]
-        cj = clusters.pop(j)
-        ci["groups"].extend(cj["groups"])
-        ci["count"] += cj["count"]
-        ci["sum_vec"] = ci["sum_vec"] + cj["sum_vec"]
-        norm = float(np.linalg.norm(ci["sum_vec"]))
-        ci["unit"] = ci["sum_vec"] / norm if norm > 1e-12 else ci["sum_vec"]
+        dist_mat = np.maximum(0.0, 1.0 - sim_mat)
+        np.fill_diagonal(dist_mat, 0.0)
+        condensed = squareform(dist_mat, checks=False)
+        Z = linkage(condensed, method="average")
+        # Distance threshold = 1 - cosine_sim_threshold (+ tiny epsilon for float equality)
+        labels = fcluster(Z, t=max(0.0, 1.0 - threshold) + 1e-9, criterion="distance")
 
-    return [(c["groups"], c["unit"].astype(np.float32)) for c in clusters]
+        buckets: dict[int, list[int]] = {}
+        for idx, lbl in enumerate(labels.tolist()):
+            buckets.setdefault(int(lbl), []).append(idx)
+        grouped_indices = sorted(buckets.values(), key=lambda idxs: idxs[0])
+    except ImportError:
+        # Pure-numpy average-linkage agglomerative clustering fallback
+        clusters: list[list[int]] = [[i] for i in range(n)]
+        while len(clusters) > 1:
+            best_sim = -2.0
+            best_pair: tuple[int, int] | None = None
+            for i in range(len(clusters)):
+                ci = clusters[i]
+                for j in range(i + 1, len(clusters)):
+                    cj = clusters[j]
+                    avg_sim = float(np.mean(sim_mat[np.ix_(ci, cj)]))
+                    if avg_sim >= threshold - 1e-9 and avg_sim > best_sim:
+                        best_sim = avg_sim
+                        best_pair = (i, j)
+            if best_pair is None:
+                break
+            i, j = best_pair
+            clusters[i] = sorted(clusters[i] + clusters.pop(j))
+        grouped_indices = sorted(clusters, key=lambda idxs: idxs[0])
+
+    result: list[tuple[list[_SenseGroup], np.ndarray]] = []
+    for member_idxs in grouped_indices:
+        members = [(groups[idx], unit[idx]) for idx in member_idxs]
+        result.extend(_enforce_max_senses(members, max_senses))
+    return result
 
 
 def cluster_entries(
@@ -238,18 +306,13 @@ def cluster_entries(
     Stages:
       1. Hard split by ``(lemma, pos, etymology_num)``.
       2. Free pre-merge via nested sub-glosses sharing ``parent_gloss``.
-      3. Single batched embedding pass (`"<lemma> (<pos>): <gloss>"`) + agglomerative
-         merge with cosine similarity >= ``config.sense_merge_threshold`` capped at
-         ``config.max_senses_per_cluster`` senses, setting ``unlock_after_card_id``
-         for secondary clusters (``cluster_idx > 1``).
+      3. Single batched prefix-free gloss embedding pass + average-linkage clustering
+         with cosine similarity >= ``config.sense_merge_threshold`` capped at
+         ``config.max_senses_per_cluster`` senses.
     """
     if not entries:
         return [], np.empty((0, 0), dtype=np.float32)
 
-    # Stage 1: merge duplicate raw records sharing (lemma, pos, etymology_num)
-    # while preserving deterministic first-seen order.
-    # For display_word: prefer lowercase if any lowercase form exists, otherwise keep
-    # the capitalized display_word (e.g., "Machiavellian", "Celsius", "Boolean").
     grouped_entries: dict[tuple[str, str, int], dict] = {}
     for entry in entries:
         key = (entry.lemma, entry.pos, entry.etymology_num)
@@ -277,7 +340,6 @@ def cluster_entries(
             bucket["categories"].extend(entry.categories)
             bucket["notable_forms"].extend(entry.notable_forms)
 
-    # Stage 2: parent-gloss pre-merge per (lemma, pos, etymology_num)
     prepared: list[tuple[dict, list[_SenseGroup], int, int]] = []
     texts_to_embed: list[str] = []
 
@@ -287,19 +349,15 @@ def cluster_entries(
             continue
         start_idx = len(texts_to_embed)
         for grp in sense_groups:
-            texts_to_embed.append(
-                f"{bucket['lemma']} ({bucket['pos']}): {grp.primary_gloss}"
-            )
+            texts_to_embed.append(_format_group_embed_text(grp))
         end_idx = len(texts_to_embed)
         prepared.append((bucket, sense_groups, start_idx, end_idx))
 
     if not prepared:
         return [], np.empty((0, 0), dtype=np.float32)
 
-    # Single batched embedding pass over all top-level sense groups
     all_embeddings = np.asarray(embedder.embed(texts_to_embed), dtype=np.float32)
 
-    # Stage 3: agglomerative merge per (lemma, pos, etymology_num)
     cards: list[ClusteredCard] = []
     card_vectors: list[np.ndarray] = []
 
@@ -389,6 +447,105 @@ def cluster_entries(
     return cards, card_emb_matrix
 
 
+def _search_embedding_neighbors(
+    cards: Sequence[ClusteredCard],
+    emb: np.ndarray,
+    config: PipelineConfig,
+) -> dict[tuple[str, str], tuple[float, bool]]:
+    """Find top-K near-synonym embedding pairs above threshold without materializing N x N."""
+    n = len(cards)
+    top_k = config.neighbor_top_k
+    threshold = config.neighbor_sim_threshold
+    chunk_size = config.neighbor_chunk_size
+    edges: dict[tuple[str, str], tuple[float, bool]] = {}
+    if top_k <= 0 or n <= 1:
+        return edges
+
+    lemmas = [c.lemma for c in cards]
+
+    # Fast path via sentence_transformers.util.semantic_search on CUDA/PyTorch for larger catalogs
+    if n >= 500:
+        try:
+            import torch  # type: ignore[import-not-found]
+            from sentence_transformers.util import semantic_search  # type: ignore[import-not-found]
+
+            use_cuda = config.device != "cpu" and torch.cuda.is_available()
+            device = "cuda" if use_cuda else "cpu"
+            dtype = torch.float16 if use_cuda else torch.float32
+            emb_t = torch.from_numpy(emb).to(device=device, dtype=dtype)
+            k_fetch = min(top_k + 12, n)
+            with torch.inference_mode():
+                hits = semantic_search(
+                    emb_t,
+                    emb_t,
+                    query_chunk_size=chunk_size,
+                    corpus_chunk_size=max(50_000, chunk_size),
+                    top_k=k_fetch,
+                )
+            for row_idx, row_hits in enumerate(hits):
+                row_lemma = lemmas[row_idx]
+                src_id = cards[row_idx].card_id
+                kept = 0
+                for h in row_hits:
+                    sim_raw = float(h["score"])
+                    if sim_raw < threshold:
+                        break
+                    col_idx = int(h["corpus_id"])
+                    if col_idx == row_idx or lemmas[col_idx] == row_lemma:
+                        continue
+                    dst_id = cards[col_idx].card_id
+                    sim_val = round(max(-1.0, min(1.0, sim_raw)), 4)
+                    prev = edges.get((src_id, dst_id))
+                    if prev is None or sim_val > prev[0]:
+                        edges[(src_id, dst_id)] = (sim_val, prev[1] if prev else False)
+                    kept += 1
+                    if kept >= top_k:
+                        break
+            del emb_t
+            if use_cuda:
+                torch.cuda.empty_cache()
+            return edges
+        except ImportError:
+            pass
+
+    # Concise chunked NumPy path (zero extra dependencies, exact for unit tests & CPU)
+    for start in range(0, n, chunk_size):
+        end = min(start + chunk_size, n)
+        sims = emb[start:end] @ emb.T
+        for local_i in range(end - start):
+            row_idx = start + local_i
+            row_sims = sims[local_i]
+            row_lemma = lemmas[row_idx]
+            src_id = cards[row_idx].card_id
+
+            above = np.flatnonzero(row_sims >= threshold)
+            if above.size == 0:
+                continue
+            filtered = [
+                int(j)
+                for j in above.tolist()
+                if j != row_idx and lemmas[j] != row_lemma
+            ]
+            if not filtered:
+                continue
+            if len(filtered) > top_k:
+                filt_arr = np.asarray(filtered, dtype=np.intp)
+                top_local = np.argpartition(-row_sims[filt_arr], top_k - 1)[:top_k]
+                top_indices = filt_arr[top_local]
+                chosen = top_indices[np.argsort(-row_sims[top_indices])].tolist()
+            else:
+                chosen = sorted(filtered, key=lambda j: float(row_sims[j]), reverse=True)
+
+            for j in chosen:
+                dst_id = cards[j].card_id
+                sim_val = round(float(max(-1.0, min(1.0, row_sims[j]))), 4)
+                prev = edges.get((src_id, dst_id))
+                if prev is None or sim_val > prev[0]:
+                    edges[(src_id, dst_id)] = (sim_val, prev[1] if prev else False)
+
+    return edges
+
+
 def build_neighbor_graph(
     cards: Sequence[ClusteredCard],
     card_embeddings: np.ndarray,
@@ -397,11 +554,7 @@ def build_neighbor_graph(
     oewn_synsets: Mapping[str, set[str]] | None = None,
     oewn_synsets_by_pos: Mapping[tuple[str, str], set[str]] | None = None,
 ) -> list[NeighborEdge]:
-    """Build chunked near-synonym neighbor graph + Wiktionary & OEWN synset hard edges.
-
-    Computes cosine similarities in batches of ``config.neighbor_chunk_size`` rows
-    so the full ``N x N`` similarity matrix is never materialized in memory.
-    """
+    """Build chunked near-synonym neighbor graph + Wiktionary & OEWN synset hard edges."""
     n = len(cards)
     if n <= 1:
         return []
@@ -412,110 +565,13 @@ def build_neighbor_graph(
             f"card_embeddings rows ({emb.shape[0]}) != number of cards ({n})"
         )
 
-    # Normalize defensively
     norms = np.linalg.norm(emb, axis=1, keepdims=True)
     norms = np.where(norms > 1e-12, norms, 1.0)
     emb = emb / norms
 
-    lemmas = [c.lemma for c in cards]
-    edges: dict[tuple[str, str], tuple[float, bool]] = {}
+    edges = _search_embedding_neighbors(cards, emb, config)
 
-    # 1. Chunked embedding cosine similarity (never materializing full N x N)
-    top_k = config.neighbor_top_k
-    threshold = config.neighbor_sim_threshold
-    chunk_size = config.neighbor_chunk_size
-
-    use_cuda = False
-    if top_k > 0 and n >= 2000 and config.device != "cpu":
-        try:
-            import torch  # type: ignore[import-not-found]
-
-            use_cuda = bool(torch.cuda.is_available())
-        except ImportError:
-            use_cuda = False
-
-    if top_k > 0 and use_cuda:
-        import torch  # type: ignore[import-not-found]
-
-        emb_t = torch.from_numpy(emb).to(device="cuda", dtype=torch.float16)
-        k_fetch = min(top_k + 12, n)
-        with torch.inference_mode():
-            for start in range(0, n, chunk_size):
-                end = min(start + chunk_size, n)
-                sims_t = emb_t[start:end] @ emb_t.T  # (chunk, N) on GPU
-                top_vals_t, top_idx_t = torch.topk(sims_t, k=k_fetch, dim=1)
-                top_vals = top_vals_t.float().cpu().numpy()
-                top_idx = top_idx_t.cpu().numpy()
-
-                for local_i in range(end - start):
-                    row_idx = start + local_i
-                    row_lemma = lemmas[row_idx]
-                    src_id = cards[row_idx].card_id
-                    kept = 0
-                    for col_idx, sim_raw in zip(
-                        top_idx[local_i].tolist(), top_vals[local_i].tolist()
-                    ):
-                        if sim_raw < threshold:
-                            break
-                        if col_idx == row_idx or lemmas[col_idx] == row_lemma:
-                            continue
-                        dst_id = cards[col_idx].card_id
-                        sim_val = round(float(max(-1.0, min(1.0, sim_raw))), 4)
-                        prev = edges.get((src_id, dst_id))
-                        if prev is None or sim_val > prev[0]:
-                            edges[(src_id, dst_id)] = (
-                                sim_val,
-                                prev[1] if prev else False,
-                            )
-                        kept += 1
-                        if kept >= top_k:
-                            break
-        del emb_t
-        torch.cuda.empty_cache()
-    elif top_k > 0:
-        for start in range(0, n, chunk_size):
-            end = min(start + chunk_size, n)
-            sims = emb[start:end] @ emb.T  # shape: (chunk, N)
-
-            for local_i in range(end - start):
-                row_idx = start + local_i
-                row_sims = sims[local_i]
-                row_lemma = lemmas[row_idx]
-                src_id = cards[row_idx].card_id
-
-                # Filter candidates above threshold first for speed
-                above = np.flatnonzero(row_sims >= threshold)
-                if above.size == 0:
-                    continue
-
-                # Exclude self and same-lemma pairs
-                filtered = [
-                    int(j)
-                    for j in above.tolist()
-                    if j != row_idx and lemmas[j] != row_lemma
-                ]
-                if not filtered:
-                    continue
-
-                if len(filtered) > top_k:
-                    filt_arr = np.asarray(filtered, dtype=np.intp)
-                    filt_sims = row_sims[filt_arr]
-                    top_local = np.argpartition(-filt_sims, top_k - 1)[:top_k]
-                    top_indices = filt_arr[top_local]
-                    order = np.argsort(-row_sims[top_indices])
-                    chosen = top_indices[order].tolist()
-                else:
-                    chosen = sorted(filtered, key=lambda j: float(row_sims[j]), reverse=True)
-
-                for j in chosen:
-                    dst_id = cards[j].card_id
-                    sim_val = round(float(max(-1.0, min(1.0, row_sims[j]))), 4)
-                    prev = edges.get((src_id, dst_id))
-                    if prev is None or sim_val > prev[0]:
-                        edges[(src_id, dst_id)] = (sim_val, prev[1] if prev else False)
-
-    # 2. Union with Wiktionary explicit synonyms & OEWN synset co-members as symmetric hard edges
-    # Map (lemma, pos) -> primary card index, plus fallback lemma -> primary card indices
+    # Union with Wiktionary explicit synonyms & OEWN synset co-members as symmetric hard edges
     lemma_pos_to_idx: dict[tuple[str, str], list[int]] = {}
     lemma_to_idx: dict[str, list[int]] = {}
     for idx, card in enumerate(cards):
@@ -536,44 +592,31 @@ def build_neighbor_graph(
             edges[(a, b)] = (best_sim, True)
 
     for src_idx, card in enumerate(cards):
-        if card.synonyms:
-            for syn_lemma in card.synonyms:
-                if syn_lemma == card.lemma:
-                    continue
-                target_indices = lemma_pos_to_idx.get(
-                    (syn_lemma, card.pos)
-                ) or lemma_to_idx.get(syn_lemma)
-                if not target_indices:
-                    continue
-                for dst_idx in target_indices:
+        for syn_lemma in card.synonyms:
+            if syn_lemma == card.lemma:
+                continue
+            targets = lemma_pos_to_idx.get((syn_lemma, card.pos)) or lemma_to_idx.get(syn_lemma)
+            if targets:
+                for dst_idx in targets:
                     _add_hard_syn_edge(src_idx, dst_idx)
 
-        # OEWN synset co-member edges (prefer POS-scoped synsets when available)
         if card.cluster_idx == 1 and (oewn_synsets_by_pos or oewn_synsets):
             if oewn_synsets_by_pos:
-                co_members = oewn_synsets_by_pos.get((card.lemma, card.pos), ())
-                for syn_lemma in co_members:
+                for syn_lemma in oewn_synsets_by_pos.get((card.lemma, card.pos), ()):
                     if syn_lemma == card.lemma:
                         continue
-                    target_indices = lemma_pos_to_idx.get((syn_lemma, card.pos))
-                    if not target_indices:
-                        continue
-                    for dst_idx in target_indices:
+                    for dst_idx in lemma_pos_to_idx.get((syn_lemma, card.pos), ()):
                         _add_hard_syn_edge(src_idx, dst_idx)
             elif oewn_synsets:
-                co_members = oewn_synsets.get(card.lemma, ())
-                for syn_lemma in co_members:
+                for syn_lemma in oewn_synsets.get(card.lemma, ()):
                     if syn_lemma == card.lemma:
                         continue
-                    target_indices = lemma_pos_to_idx.get(
-                        (syn_lemma, card.pos)
-                    ) or lemma_to_idx.get(syn_lemma)
-                    if not target_indices:
-                        continue
-                    for dst_idx in target_indices:
-                        _add_hard_syn_edge(src_idx, dst_idx)
+                    targets = lemma_pos_to_idx.get((syn_lemma, card.pos)) or lemma_to_idx.get(syn_lemma)
+                    if targets:
+                        for dst_idx in targets:
+                            _add_hard_syn_edge(src_idx, dst_idx)
 
-    result = [
+    return [
         NeighborEdge(
             card_id=src_id,
             neighbor_card_id=dst_id,
@@ -582,4 +625,3 @@ def build_neighbor_graph(
         )
         for (src_id, dst_id), (sim, is_syn) in sorted(edges.items())
     ]
-    return result

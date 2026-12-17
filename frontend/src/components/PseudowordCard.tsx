@@ -225,6 +225,7 @@ export function PseudowordCard({
   return (
     <div className="card-viewport">
       <div className="card-perspective">
+        <div className="card-deck-underlay" aria-hidden="true" />
         <div
           key={`${lureId}:${instanceKey}`}
           className="card-enter-stage"
@@ -274,31 +275,16 @@ export function PseudowordCard({
                 }}
               >
                 <div className="pseudo-back">
+                  <span className="pseudo-badge">Made-up word</span>
                   <h1 className="pseudo-word">{word}</h1>
                   <div className="pseudo-divider" />
                   <p className="pseudo-prompt">
-                    Not a real English word (pseudoword) — did you think you knew it?
+                    This isn&rsquo;t a real English word. Did you think you knew
+                    it?
                   </p>
-                  <div className="pseudo-actions">
-                    <button
-                      type="button"
-                      className="pseudo-btn rejected"
-                      disabled={disabled || Boolean(exiting)}
-                      onClick={() => commit(false)}
-                    >
-                      <span>No, didn&apos;t know it</span>
-                      <span className="grade-btn-key">1 · J</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="pseudo-btn fooled"
-                      disabled={disabled || Boolean(exiting)}
-                      onClick={() => commit(true)}
-                    >
-                      <span>Yes, fooled me</span>
-                      <span className="grade-btn-key">3 · L</span>
-                    </button>
-                  </div>
+                  <p className="pseudo-note">
+                    Honest answers keep your level estimate accurate.
+                  </p>
                 </div>
 
                 {isFlipped && progress > 0.1 && (
@@ -309,12 +295,14 @@ export function PseudowordCard({
                         ? "var(--grade-again-wash)"
                         : "var(--grade-good-wash)",
                       opacity: Math.min(1, progress * 1.15),
-                      color: swipeFooled ? "var(--grade-again)" : "var(--grade-good)",
+                      color: swipeFooled
+                        ? "var(--grade-again)"
+                        : "var(--grade-good)",
                     }}
                   >
                     <div className="drag-badge">
                       <span className="drag-badge-label">
-                        {swipeFooled ? "Yes, fooled me" : "No, didn't know it"}
+                        {swipeFooled ? "Fooled me" : "Didn't fool me"}
                       </span>
                     </div>
                   </div>
@@ -324,6 +312,37 @@ export function PseudowordCard({
           </div>
         </div>
       </div>
+
+      {isFlipped && (
+        <div
+          className={`grade-bar ${exiting ? "is-exiting" : ""}`}
+          role="group"
+          aria-label="Respond to made-up word"
+        >
+          <button
+            type="button"
+            className="grade-btn tone-good"
+            disabled={disabled || Boolean(exiting)}
+            onClick={() => commit(false)}
+          >
+            <span className="grade-btn-top">
+              <span>Didn&apos;t fool me</span>
+              <span className="grade-btn-key">1 · J</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="grade-btn tone-again"
+            disabled={disabled || Boolean(exiting)}
+            onClick={() => commit(true)}
+          >
+            <span className="grade-btn-top">
+              <span>Fooled me</span>
+              <span className="grade-btn-key">3 · L</span>
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

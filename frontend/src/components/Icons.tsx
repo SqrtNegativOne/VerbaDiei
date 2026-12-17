@@ -230,3 +230,24 @@ export function PlusIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function HelpIcon(props: IconProps) {
+  return (
+    <svg
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M9.3 9.25a2.8 2.8 0 0 1 5.25 1.3c0 1.75-2.55 2.2-2.55 3.45" />
+      <circle cx="12" cy="17.25" r="0.6" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

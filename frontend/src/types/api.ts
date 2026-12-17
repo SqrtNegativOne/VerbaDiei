@@ -43,6 +43,7 @@ export interface CardFrontOut {
   mode: "word" | "sentence";
   word: string;
   sentence: string | null;
+  pos_hint?: string | null;
 }
 
 export interface IntervalPreviewOut {

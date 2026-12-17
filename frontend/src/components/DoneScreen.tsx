@@ -448,7 +448,6 @@ export function DoneScreen({
       {/* Header */}
       <header className="summary-header">
         <div>
-          <p className="onboarding-eyebrow">Daily Study</p>
           <h1 className="summary-title">Session complete</h1>
         </div>
         {summary.streak_days >= 1 && (

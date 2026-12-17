@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lookupGlossWords } from "../api/client";
 import type { CardOut, LookupWordOut, SenseOut } from "../types/api";
+import {
+  fetchWordLookupCached,
+  getCachedWordLookup,
+  seedWordLookupCache,
+} from "../utils/wordLookup";
 import { GlossText } from "./GlossText";
 import {
   WordLookupPopover,
@@ -26,8 +31,8 @@ interface ActivePopoverState {
 }
 
 const DEFAULT_EXPANDED_SENSES = 4;
-const HOVER_DWELL_MS = 260;
-const HOVER_SWITCH_MS = 110;
+const HOVER_DWELL_MS = 150;
+const HOVER_SWITCH_MS = 95;
 const LEAVE_GRACE_MS = 180;
 
 function groupSenses(senses: SenseOut[]): SenseGroup[] {
@@ -69,8 +74,14 @@ export function CardBack({
 
   const openTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const activeSeqRef = useRef<number>(0);
   const popoverOpenRef = useRef<boolean>(false);
+  const isFlippedRef = useRef<boolean>(isFlipped);
+  const isDraggingRef = useRef<boolean>(isDragging);
+
   popoverOpenRef.current = popover !== null;
+  isFlippedRef.current = isFlipped;
+  isDraggingRef.current = isDragging;
 
   const clearTimers = useCallback(() => {
     if (openTimerRef.current !== null) {
@@ -84,6 +95,7 @@ export function CardBack({
   }, []);
 
   const closePopover = useCallback(() => {
+    activeSeqRef.current += 1;
     clearTimers();
     setPopover(null);
   }, [clearTimers]);
@@ -156,7 +168,7 @@ export function CardBack({
     return texts;
   }, [displayedSenses]);
 
-  // Fetch unique-enough word definitions once the card is flipped
+  // Fetch notable/rarer words once the card is flipped for subtle dotted underlines
   useEffect(() => {
     if (!isFlipped || visibleTexts.length === 0) {
       return;
@@ -165,17 +177,19 @@ export function CardBack({
     lookupGlossWords(visibleTexts, card.lemma, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
+          seedWordLookupCache(res.words);
           setLookupMap(res.words);
         }
       })
       .catch(() => {
-        // Non-fatal: definitions still render cleanly without hover popovers
+        // Non-fatal: definitions still render cleanly and on-demand lookup still works
       });
     return () => controller.abort();
   }, [isFlipped, card.card_id, card.lemma, visibleTexts]);
 
   const openForElement = useCallback(
     (surfaceKey: string, entry: LookupWordOut, targetEl: HTMLElement) => {
+      if (!targetEl.isConnected) return;
       const rect = targetEl.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
       setPopover({
@@ -187,8 +201,52 @@ export function CardBack({
     []
   );
 
+  const resolveAndOpen = useCallback(
+    (
+      surfaceKey: string,
+      preloadedEntry: LookupWordOut | null,
+      targetEl: HTMLElement,
+      seq: number
+    ) => {
+      if (!isFlippedRef.current || isDraggingRef.current || !targetEl.isConnected) {
+        return;
+      }
+
+      if (preloadedEntry) {
+        openForElement(surfaceKey, preloadedEntry, targetEl);
+        return;
+      }
+
+      const cached = getCachedWordLookup(surfaceKey);
+      if (cached !== undefined) {
+        if (cached !== null) {
+          openForElement(surfaceKey, cached, targetEl);
+        }
+        return;
+      }
+
+      void fetchWordLookupCached(surfaceKey).then((resolved) => {
+        if (!resolved) return;
+        if (
+          activeSeqRef.current !== seq ||
+          !isFlippedRef.current ||
+          isDraggingRef.current ||
+          !targetEl.isConnected
+        ) {
+          return;
+        }
+        openForElement(surfaceKey, resolved, targetEl);
+      });
+    },
+    [openForElement]
+  );
+
   const handleWordEnter = useCallback(
-    (surfaceKey: string, entry: LookupWordOut, targetEl: HTMLElement) => {
+    (
+      surfaceKey: string,
+      entry: LookupWordOut | null,
+      targetEl: HTMLElement
+    ) => {
       if (!isFlipped || isDragging) return;
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
@@ -199,16 +257,18 @@ export function CardBack({
         openTimerRef.current = null;
       }
 
+      const seq = ++activeSeqRef.current;
       const delay = popoverOpenRef.current ? HOVER_SWITCH_MS : HOVER_DWELL_MS;
       openTimerRef.current = window.setTimeout(() => {
         openTimerRef.current = null;
-        openForElement(surfaceKey, entry, targetEl);
+        resolveAndOpen(surfaceKey, entry, targetEl, seq);
       }, delay);
     },
-    [isFlipped, isDragging, openForElement]
+    [isFlipped, isDragging, resolveAndOpen]
   );
 
   const scheduleClose = useCallback(() => {
+    activeSeqRef.current += 1;
     if (openTimerRef.current !== null) {
       window.clearTimeout(openTimerRef.current);
       openTimerRef.current = null;
@@ -227,12 +287,17 @@ export function CardBack({
   }, [scheduleClose]);
 
   const handleWordClick = useCallback(
-    (surfaceKey: string, entry: LookupWordOut, targetEl: HTMLElement) => {
+    (
+      surfaceKey: string,
+      entry: LookupWordOut | null,
+      targetEl: HTMLElement
+    ) => {
       if (!isFlipped || isDragging) return;
       clearTimers();
-      openForElement(surfaceKey, entry, targetEl);
+      const seq = ++activeSeqRef.current;
+      resolveAndOpen(surfaceKey, entry, targetEl, seq);
     },
-    [isFlipped, isDragging, clearTimers, openForElement]
+    [isFlipped, isDragging, clearTimers, resolveAndOpen]
   );
 
   const handlePopoverEnter = useCallback(() => {
@@ -334,6 +399,7 @@ export function CardBack({
                         <GlossText
                           text={sense.gloss}
                           lookupMap={lookupMap}
+                          excludeLemma={card.lemma}
                           activeKey={activeWordKey}
                           onWordEnter={handleWordEnter}
                           onWordLeave={handleWordLeave}
@@ -345,6 +411,7 @@ export function CardBack({
                           <GlossText
                             text={sense.example_sentence}
                             lookupMap={lookupMap}
+                            excludeLemma={card.lemma}
                             activeKey={activeWordKey}
                             onWordEnter={handleWordEnter}
                             onWordLeave={handleWordLeave}
@@ -365,6 +432,7 @@ export function CardBack({
                       <GlossText
                         text={group.parentGloss ?? ""}
                         lookupMap={lookupMap}
+                        excludeLemma={card.lemma}
                         activeKey={activeWordKey}
                         onWordEnter={handleWordEnter}
                         onWordLeave={handleWordLeave}
@@ -388,6 +456,7 @@ export function CardBack({
                           <GlossText
                             text={sub.gloss}
                             lookupMap={lookupMap}
+                            excludeLemma={card.lemma}
                             activeKey={activeWordKey}
                             onWordEnter={handleWordEnter}
                             onWordLeave={handleWordLeave}
@@ -399,6 +468,7 @@ export function CardBack({
                             <GlossText
                               text={sub.example_sentence}
                               lookupMap={lookupMap}
+                              excludeLemma={card.lemma}
                               activeKey={activeWordKey}
                               onWordEnter={handleWordEnter}
                               onWordLeave={handleWordLeave}

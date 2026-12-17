@@ -175,6 +175,16 @@ def test_lookup_single_word_returns_direct_entry(tmp_path: Path) -> None:
         assert entry.lemma == "constituent"
         assert entry.entries[0].pos == "noun"
 
+        # Common everyday words are still resolvable via on-demand single-word lookup
+        common = lookup_single_word(db, "water")
+        assert common is not None
+        assert common.lemma == "water"
+        assert "liquid" in common.entries[0].senses[0].gloss.lower()
+
+        small = lookup_single_word(db, "small")
+        assert small is not None
+        assert small.lemma == "small"
+
         missing = lookup_single_word(db, "zxqjvnotaword")
         assert missing is None
     finally:

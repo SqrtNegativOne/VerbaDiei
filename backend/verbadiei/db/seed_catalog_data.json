@@ -1,0 +1,5544 @@
+{
+  "cards": [
+    {
+      "lemma": "water",
+      "pos": "noun",
+      "prevalence_z": 2.4,
+      "zipf": 6.45,
+      "ipa": "/ˈwɔːtər/",
+      "senses": [
+        {
+          "gloss": "A clear liquid essential for most forms of life on Earth.",
+          "example": "Cold water streamed down the granite slope after the thaw.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A body of liquid such as a sea, lake, or river.",
+          "example": "The vessel drifted across open water as the fog lifted.",
+          "parent_gloss": "A clear liquid essential for most forms of life on Earth.",
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "house",
+      "pos": "noun",
+      "prevalence_z": 2.36,
+      "zipf": 6.32,
+      "ipa": "/haʊs/",
+      "senses": [
+        {
+          "gloss": "A building designed for human habitation.",
+          "example": "They restored the stone house at the edge of the meadow.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A legislative assembly or deliberative chamber.",
+          "example": "The upper house debated the amendment late into the evening.",
+          "parent_gloss": null,
+          "tags": [
+            "politics"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "river",
+      "pos": "noun",
+      "prevalence_z": 2.32,
+      "zipf": 5.82,
+      "ipa": "/ˈɹɪvər/",
+      "senses": [
+        {
+          "gloss": "A large natural stream of water flowing toward a sea, lake, or another river.",
+          "example": "Barges carried timber down the wide river every autumn.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "garden",
+      "pos": "noun",
+      "prevalence_z": 2.28,
+      "zipf": 5.55,
+      "ipa": "/ˈɡɑːɹdən/",
+      "senses": [
+        {
+          "gloss": "A piece of ground dedicated to cultivating plants, flowers, or vegetables.",
+          "example": "Rosemary and thyme grew thickly along the walled garden.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "memory",
+      "pos": "noun",
+      "prevalence_z": 2.24,
+      "zipf": 5.7,
+      "ipa": "/ˈmɛməɹi/",
+      "senses": [
+        {
+          "gloss": "The mental faculty by which past experiences and facts are retained and recalled.",
+          "example": "She retained a vivid memory of the harbor at dawn.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "The storage hardware in a computer used to hold instructions and data.",
+          "example": "The parser ran out of memory when loading the uncompressed archive.",
+          "parent_gloss": null,
+          "tags": [
+            "computing"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "bridge",
+      "pos": "noun",
+      "prevalence_z": 2.2,
+      "zipf": 5.48,
+      "ipa": "/bɹɪdʒ/",
+      "senses": [
+        {
+          "gloss": "A structure spanning a physical obstacle such as a river or valley.",
+          "example": "Pedestrians crossed the arched bridge as snow began to fall.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Something that connects two disparate concepts, groups, or periods.",
+          "example": "Her essay served as a bridge between classical logic and modern linguistics.",
+          "parent_gloss": "A structure spanning a physical obstacle such as a river or valley.",
+          "tags": [
+            "figurative"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "shadow",
+      "pos": "noun",
+      "prevalence_z": 2.16,
+      "zipf": 5.38,
+      "ipa": "/ˈʃædoʊ/",
+      "senses": [
+        {
+          "gloss": "A dark area or shape cast when an opaque object blocks light.",
+          "example": "Long shadows stretched across the courtyard before sunset.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "market",
+      "pos": "noun",
+      "prevalence_z": 2.14,
+      "zipf": 5.95,
+      "ipa": "/ˈmɑːɹkɪt/",
+      "senses": [
+        {
+          "gloss": "A physical or virtual venue where buyers and sellers exchange goods.",
+          "example": "Farmers arranged crates of apples at the morning market.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "The aggregate commercial demand for a particular commodity or service.",
+          "example": "New regulations reshaped the domestic bond market overnight.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "window",
+      "pos": "noun",
+      "prevalence_z": 2.12,
+      "zipf": 5.66,
+      "ipa": "/ˈwɪndoʊ/",
+      "senses": [
+        {
+          "gloss": "An opening in a wall fitted with glass to admit light or air.",
+          "example": "Rain streaked the tall window facing the square.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A bounded interval of time during which an opportunity exists.",
+          "example": "Launch engineers waited for a clear weather window.",
+          "parent_gloss": null,
+          "tags": [
+            "figurative"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "journey",
+      "pos": "noun",
+      "prevalence_z": 2.08,
+      "zipf": 5.32,
+      "ipa": "/ˈdʒɜːɹni/",
+      "senses": [
+        {
+          "gloss": "An act of traveling from one place to another, especially over a long distance.",
+          "example": "The overland journey across the pass took four days.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "pattern",
+      "pos": "noun",
+      "prevalence_z": 2.04,
+      "zipf": 5.52,
+      "ipa": "/ˈpætəɹn/",
+      "senses": [
+        {
+          "gloss": "A repeated decorative design or recurring regular arrangement.",
+          "example": "Frost etched a branching pattern across the iron rail.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A discernible regularity in behavior, events, or data.",
+          "example": "Analysts noticed a seasonal pattern in the migration logs.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "balance",
+      "pos": "noun",
+      "prevalence_z": 2.01,
+      "zipf": 5.58,
+      "ipa": "/ˈbæləns/",
+      "senses": [
+        {
+          "gloss": "An even distribution of weight enabling something to remain upright and steady.",
+          "example": "He kept his balance on the narrow wooden plank.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A harmonious proportion between competing elements.",
+          "example": "The editor struck a careful balance between brevity and nuance.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "concept",
+      "pos": "noun",
+      "prevalence_z": 1.96,
+      "zipf": 5.44,
+      "ipa": "/ˈkɒnsɛpt/",
+      "senses": [
+        {
+          "gloss": "An abstract idea or general notion formed in the mind.",
+          "example": "The lecture introduced the concept of diminishing marginal returns.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "context",
+      "pos": "noun",
+      "prevalence_z": 1.92,
+      "zipf": 5.49,
+      "ipa": "/ˈkɒntɛkst/",
+      "senses": [
+        {
+          "gloss": "The circumstances or surrounding text that clarify the meaning of a statement or event.",
+          "example": "Quoted out of context, the remark sounded far harsher than intended.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing",
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "method",
+      "pos": "noun",
+      "prevalence_z": 1.9,
+      "zipf": 5.54,
+      "ipa": "/ˈmɛθəd/",
+      "senses": [
+        {
+          "gloss": "A systematic procedure or established way of accomplishing a task.",
+          "example": "They refined a non-invasive method for dating ancient parchment.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science",
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "bank",
+      "pos": "noun",
+      "prevalence_z": 2.18,
+      "zipf": 5.78,
+      "ipa": "/bæŋk/",
+      "senses": [
+        {
+          "gloss": "The sloping ground bordering a river, stream, or lake.",
+          "example": "Willows leaned over the muddy bank after the spring flood.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A raised ridge, mound, or mass of earth, snow, or cloud.",
+          "example": "A thick bank of fog rolled over the headland before noon.",
+          "parent_gloss": "The sloping ground bordering a river, stream, or lake.",
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "bank",
+      "pos": "noun",
+      "prevalence_z": 2.26,
+      "zipf": 6.05,
+      "ipa": "/bæŋk/",
+      "senses": [
+        {
+          "gloss": "A licensed financial institution that accepts deposits and makes loans.",
+          "example": "The central bank held interest rates steady through the quarter.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "The building or branch where such financial services are transacted.",
+          "example": "She stopped by the neighborhood bank before the doors closed.",
+          "parent_gloss": "A licensed financial institution that accepts deposits and makes loans.",
+          "tags": []
+        }
+      ],
+      "etymology_num": 2,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "bank",
+      "pos": "noun",
+      "prevalence_z": 1.82,
+      "zipf": 4.85,
+      "ipa": "/bæŋk/",
+      "senses": [
+        {
+          "gloss": "A stock or reservoir of material held in reserve for future use (such as a blood bank or data bank).",
+          "example": "Hospitals urged donors to replenish the regional blood bank.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A row or array of similar switches, instruments, or storage units.",
+          "example": "A bank of servers hummed steadily behind the glass partition.",
+          "parent_gloss": null,
+          "tags": [
+            "computing"
+          ]
+        }
+      ],
+      "etymology_num": 2,
+      "cluster_idx": 2,
+      "unlock_after_card_id": "bank#noun#e2#c1",
+      "topics": [
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "bark",
+      "pos": "noun",
+      "prevalence_z": 2.1,
+      "zipf": 4.95,
+      "ipa": "/bɑːɹk/",
+      "senses": [
+        {
+          "gloss": "The tough protective outer sheath of the trunk and branches of a tree.",
+          "example": "Birch bark peels away in papery horizontal strips.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "bark",
+      "pos": "noun",
+      "prevalence_z": 2.05,
+      "zipf": 4.8,
+      "ipa": "/bɑːɹk/",
+      "senses": [
+        {
+          "gloss": "The sharp explosive vocal sound made by a dog, fox, or seal.",
+          "example": "A sudden bark from the porch alerted everyone inside.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 2,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "scale",
+      "pos": "noun",
+      "prevalence_z": 1.98,
+      "zipf": 5.42,
+      "ipa": "/skeɪl/",
+      "senses": [
+        {
+          "gloss": "A graduated range of values or ratio used for measuring or comparing magnitude.",
+          "example": "Earthquake intensity is plotted on a logarithmic scale.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "An instrument for determining weight.",
+          "example": "The apothecary placed the dried roots on a brass scale.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "scale",
+      "pos": "noun",
+      "prevalence_z": 1.88,
+      "zipf": 4.72,
+      "ipa": "/skeɪl/",
+      "senses": [
+        {
+          "gloss": "Each of the small rigid overlapping plates covering the skin of a fish or reptile.",
+          "example": "Sunlight glinted off the iridescent scales of the trout.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 2,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "current",
+      "pos": "noun",
+      "prevalence_z": 1.95,
+      "zipf": 5.2,
+      "ipa": "/ˈkɜːɹənt/",
+      "senses": [
+        {
+          "gloss": "A body of water or air moving in a definite direction.",
+          "example": "Swimmers avoided the narrow channel where the outward current ran strong.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "current",
+      "pos": "noun",
+      "prevalence_z": 1.74,
+      "zipf": 4.88,
+      "ipa": "/ˈkɜːɹənt/",
+      "senses": [
+        {
+          "gloss": "A flow of electric charge through a conductor.",
+          "example": "A thin fuse melted as soon as the current exceeded ten amperes.",
+          "parent_gloss": null,
+          "tags": [
+            "physics"
+          ]
+        },
+        {
+          "gloss": "A prevailing drift or tendency of opinion, feeling, or thought.",
+          "example": "An undercurrent of skepticism ran through the committee's final report.",
+          "parent_gloss": null,
+          "tags": [
+            "figurative"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 2,
+      "unlock_after_card_id": "current#noun#e1#c1",
+      "topics": [
+        "computing",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "charge",
+      "pos": "noun",
+      "prevalence_z": 1.94,
+      "zipf": 5.56,
+      "ipa": "/tʃɑːɹdʒ/",
+      "senses": [
+        {
+          "gloss": "A price asked for goods or services; a financial fee.",
+          "example": "Admission to the botanical conservatory is free of charge on Sundays.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "The quantity of stored electrical energy in a battery or particle.",
+          "example": "Protons carry a positive elementary electric charge.",
+          "parent_gloss": null,
+          "tags": [
+            "physics"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "charge",
+      "pos": "noun",
+      "prevalence_z": 1.68,
+      "zipf": 5.12,
+      "ipa": "/tʃɑːɹdʒ/",
+      "senses": [
+        {
+          "gloss": "A formal accusation brought before a court of law.",
+          "example": "Prosecutors dropped the conspiracy charge for lack of corroborating evidence.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        },
+        {
+          "gloss": "A responsibility, duty, or person entrusted to one's care.",
+          "example": "The curator took full charge of the manuscript collection.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 2,
+      "unlock_after_card_id": "charge#noun#e1#c1",
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "court",
+      "pos": "noun",
+      "prevalence_z": 2.02,
+      "zipf": 5.88,
+      "ipa": "/kɔːɹt/",
+      "senses": [
+        {
+          "gloss": "A tribunal presided over by a judge or panel to adjudicate legal disputes.",
+          "example": "The appellate court overturned the lower ruling in a unanimous opinion.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "court",
+      "pos": "noun",
+      "prevalence_z": 1.72,
+      "zipf": 5.02,
+      "ipa": "/kɔːɹt/",
+      "senses": [
+        {
+          "gloss": "A marked rectangular area for playing a ball game such as tennis or basketball.",
+          "example": "Players swept dew off the clay court before the match.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "The residence, household, and advisers of a sovereign.",
+          "example": "Envoys arrived at the royal court bearing sealed dispatches.",
+          "parent_gloss": null,
+          "tags": [
+            "historical"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 2,
+      "unlock_after_card_id": "court#noun#e1#c1",
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "vessel",
+      "pos": "noun",
+      "prevalence_z": 1.78,
+      "zipf": 4.84,
+      "ipa": "/ˈvɛsəl/",
+      "senses": [
+        {
+          "gloss": "A ship or large boat designed for navigating open water.",
+          "example": "The research vessel anchored three miles off the volcanic island.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A hollow container, especially one used to hold liquid.",
+          "example": "Excavators uncovered a glazed clay vessel sealed with beeswax.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "vessel",
+      "pos": "noun",
+      "prevalence_z": 1.55,
+      "zipf": 4.5,
+      "ipa": "/ˈvɛsəl/",
+      "senses": [
+        {
+          "gloss": "A tubular duct or canal carrying blood or other fluid through an organism.",
+          "example": "High blood pressure gradually stiffens the walls of small arterial vessels.",
+          "parent_gloss": null,
+          "tags": [
+            "anatomy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 2,
+      "unlock_after_card_id": "vessel#noun#e1#c1",
+      "topics": [
+        "medicine",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "brook",
+      "pos": "noun",
+      "prevalence_z": 1.8,
+      "zipf": 4.42,
+      "ipa": "/bɹʊk/",
+      "senses": [
+        {
+          "gloss": "A small, shallow natural stream of fresh water.",
+          "example": "Stepping stones crossed the clear brook behind the orchard.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "brook",
+      "pos": "verb",
+      "prevalence_z": 0.42,
+      "zipf": 3.15,
+      "ipa": "/bɹʊk/",
+      "senses": [
+        {
+          "gloss": "To tolerate, endure, or allow (usually in negative constructions).",
+          "example": "The chief justice would brook no interruption during closing arguments.",
+          "parent_gloss": null,
+          "tags": [
+            "formal"
+          ]
+        }
+      ],
+      "etymology_num": 2,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "flag",
+      "pos": "noun",
+      "prevalence_z": 2.15,
+      "zipf": 5.28,
+      "ipa": "/flæɡ/",
+      "senses": [
+        {
+          "gloss": "A piece of cloth with distinctive colors or emblems used as a symbol or signal.",
+          "example": "A scarlet flag snapped briskly atop the harbor tower.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "flag",
+      "pos": "verb",
+      "prevalence_z": 0.72,
+      "zipf": 3.42,
+      "ipa": "/flæɡ/",
+      "senses": [
+        {
+          "gloss": "To become tired, weaker, or less enthusiastic.",
+          "example": "Even after twelve hours of negotiation, her attention never flagged.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 2,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": [
+        "flagged",
+        "flagging",
+        "flags"
+      ]
+    },
+    {
+      "lemma": "quail",
+      "pos": "noun",
+      "prevalence_z": 1.62,
+      "zipf": 3.92,
+      "ipa": "/kweɪl/",
+      "senses": [
+        {
+          "gloss": "A small, short-tailed ground-dwelling game bird related to the partridge.",
+          "example": "A covey of quail darted into the dry brush beside the trail.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "quail",
+      "pos": "verb",
+      "prevalence_z": 0.35,
+      "zipf": 2.88,
+      "ipa": "/kweɪl/",
+      "senses": [
+        {
+          "gloss": "To feel or show fear or apprehension; to shrink back.",
+          "example": "Seasoned mountaineers did not quail at the sudden drop in temperature.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 2,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "sanction",
+      "pos": "noun",
+      "prevalence_z": 1.42,
+      "zipf": 4.78,
+      "ipa": "/ˈsæŋkʃən/",
+      "senses": [
+        {
+          "gloss": "Official permission, authorization, or endorsement for an action.",
+          "example": "The expedition proceeded only after receiving formal sanction from the academy.",
+          "parent_gloss": null,
+          "tags": [
+            "formal"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "sanction",
+      "pos": "noun",
+      "prevalence_z": 1.48,
+      "zipf": 4.95,
+      "ipa": "/ˈsæŋkʃən/",
+      "senses": [
+        {
+          "gloss": "A threatened penalty or coercive measure enacted to enforce compliance with law or treaties.",
+          "example": "Trade sanctions restricted exports of dual-use industrial components.",
+          "parent_gloss": null,
+          "tags": [
+            "law",
+            "politics"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 2,
+      "unlock_after_card_id": "sanction#noun#e1#c1",
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "temper",
+      "pos": "verb",
+      "prevalence_z": 1.34,
+      "zipf": 4.26,
+      "ipa": "/ˈtɛmpər/",
+      "senses": [
+        {
+          "gloss": "To act as a neutralizing or moderating force; to soften.",
+          "example": "Practical constraints tempered the committee's initial optimism.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "temper",
+      "pos": "verb",
+      "prevalence_z": 0.95,
+      "zipf": 3.65,
+      "ipa": "/ˈtɛmpər/",
+      "senses": [
+        {
+          "gloss": "To improve the hardness and elasticity of metal or glass by controlled reheating and cooling.",
+          "example": "The smith tempered the blade to prevent it from shattering under stress.",
+          "parent_gloss": null,
+          "tags": [
+            "metallurgy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 2,
+      "unlock_after_card_id": "temper#verb#e1#c1",
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "pragmatic",
+      "pos": "adj",
+      "prevalence_z": 1.52,
+      "zipf": 4.48,
+      "ipa": "/pɹæɡˈmætɪk/",
+      "senses": [
+        {
+          "gloss": "Dealing with things sensibly and realistically based on practical rather than theoretical considerations.",
+          "example": "The mayor adopted a pragmatic housing plan that both factions could accept.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "ubiquitous",
+      "pos": "adj",
+      "prevalence_z": 1.36,
+      "zipf": 4.34,
+      "ipa": "/juːˈbɪkwɪtəs/",
+      "senses": [
+        {
+          "gloss": "Present, appearing, or found everywhere at once.",
+          "example": "Pocket cameras have become so ubiquitous that few public events go unrecorded.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "ephemeral",
+      "pos": "adj",
+      "prevalence_z": 1.08,
+      "zipf": 3.92,
+      "ipa": "/ɪˈfɛməɹəl/",
+      "senses": [
+        {
+          "gloss": "Lasting for only a very brief time; transitory.",
+          "example": "Desert wildflowers put on an ephemeral display after a rare rainstorm.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Short-lived in biological terms, completing a life cycle within days or weeks.",
+          "example": "Mayflies are classic ephemeral insects.",
+          "parent_gloss": "Lasting for only a very brief time; transitory.",
+          "tags": [
+            "biology"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "ambiguous",
+      "pos": "adj",
+      "prevalence_z": 1.6,
+      "zipf": 4.55,
+      "ipa": "/æmˈbɪɡjuəs/",
+      "senses": [
+        {
+          "gloss": "Open to more than one interpretation; lacking a single clear meaning.",
+          "example": "The statute contained an ambiguous clause that invited conflicting lawsuits.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law",
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "eloquent",
+      "pos": "adj",
+      "prevalence_z": 1.56,
+      "zipf": 4.32,
+      "ipa": "/ˈɛləkwənt/",
+      "senses": [
+        {
+          "gloss": "Fluent, persuasive, and graceful in speaking or writing.",
+          "example": "Her eloquent defense of public libraries moved even the skeptics.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Clearly expressive or indicative of an emotion or state.",
+          "example": "His silence was more eloquent than any prepared apology.",
+          "parent_gloss": "Fluent, persuasive, and graceful in speaking or writing.",
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "candid",
+      "pos": "adj",
+      "prevalence_z": 1.58,
+      "zipf": 4.38,
+      "ipa": "/ˈkændɪd/",
+      "senses": [
+        {
+          "gloss": "Truthful, frank, and straightforward without evasion.",
+          "example": "Investors appreciated the founder's candid postmortem of the delay.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Of a photograph, taken informally without the subject posing.",
+          "example": "The gallery featured candid street portraits from the 1960s.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "resilient",
+      "pos": "adj",
+      "prevalence_z": 1.62,
+      "zipf": 4.68,
+      "ipa": "/ɹɪˈzɪljənt/",
+      "senses": [
+        {
+          "gloss": "Able to withstand or recover quickly from difficult conditions.",
+          "example": "Coastal marshes make shoreline towns far more resilient to storm surges.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "diligent",
+      "pos": "adj",
+      "prevalence_z": 1.54,
+      "zipf": 4.22,
+      "ipa": "/ˈdɪlɪdʒənt/",
+      "senses": [
+        {
+          "gloss": "Showing steady, careful, and conscientious effort in one's work.",
+          "example": "Diligent archival research uncovered three previously unknown letters.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "nuance",
+      "pos": "noun",
+      "prevalence_z": 1.46,
+      "zipf": 4.5,
+      "ipa": "/ˈnjuːɑːns/",
+      "senses": [
+        {
+          "gloss": "A subtle distinction or fine shade of meaning, expression, or sound.",
+          "example": "Machine translation often flattens the tonal nuance of ironic prose.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature",
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "catalyst",
+      "pos": "noun",
+      "prevalence_z": 1.44,
+      "zipf": 4.42,
+      "ipa": "/ˈkætəlɪst/",
+      "senses": [
+        {
+          "gloss": "A substance that accelerates a chemical reaction without being consumed by it.",
+          "example": "Platinum serves as a catalyst in automotive exhaust converters.",
+          "parent_gloss": null,
+          "tags": [
+            "chemistry"
+          ]
+        },
+        {
+          "gloss": "A person or event that precipitates significant change.",
+          "example": "The printing press proved a catalyst for vernacular literacy.",
+          "parent_gloss": null,
+          "tags": [
+            "figurative"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "paradigm",
+      "pos": "noun",
+      "prevalence_z": 1.38,
+      "zipf": 4.54,
+      "ipa": "/ˈpæɹədaɪm/",
+      "senses": [
+        {
+          "gloss": "A typical example, pattern, or overarching conceptual framework of a discipline.",
+          "example": "Plate tectonics established a new paradigm in twentieth-century geology.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "precedent",
+      "pos": "noun",
+      "prevalence_z": 1.5,
+      "zipf": 4.74,
+      "ipa": "/ˈpɹɛsɪdənt/",
+      "senses": [
+        {
+          "gloss": "An earlier judicial decision or event serving as a guide or authority for subsequent cases.",
+          "example": "Counsel cited a 1928 maritime precedent to support the claim.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "statute",
+      "pos": "noun",
+      "prevalence_z": 1.4,
+      "zipf": 4.62,
+      "ipa": "/ˈstætʃuːt/",
+      "senses": [
+        {
+          "gloss": "A written law formally enacted by a legislative body.",
+          "example": "The municipal statute bans heavy freight trucks on residential streets.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "verdict",
+      "pos": "noun",
+      "prevalence_z": 1.64,
+      "zipf": 4.96,
+      "ipa": "/ˈvɜːɹdɪkt/",
+      "senses": [
+        {
+          "gloss": "A formal decision rendered by a jury or judge at the conclusion of a trial.",
+          "example": "After six hours of deliberation, the jury returned a unanimous verdict.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "diagnosis",
+      "pos": "noun",
+      "prevalence_z": 1.65,
+      "zipf": 4.98,
+      "ipa": "/ˌdaɪəɡˈnoʊsɪs/",
+      "senses": [
+        {
+          "gloss": "The identification of the nature of an illness or problem by examining symptoms and evidence.",
+          "example": "Early biopsy allowed an accurate diagnosis before symptoms progressed.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": [
+        "diagnoses"
+      ]
+    },
+    {
+      "lemma": "prognosis",
+      "pos": "noun",
+      "prevalence_z": 1.32,
+      "zipf": 4.16,
+      "ipa": "/pɹɒɡˈnoʊsɪs/",
+      "senses": [
+        {
+          "gloss": "A forecast of the likely course and outcome of a disease or situation.",
+          "example": "With prompt physical therapy, the patient's long-term prognosis is favorable.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": [
+        "prognoses"
+      ]
+    },
+    {
+      "lemma": "chronic",
+      "pos": "adj",
+      "prevalence_z": 1.61,
+      "zipf": 4.92,
+      "ipa": "/ˈkɹɒnɪk/",
+      "senses": [
+        {
+          "gloss": "Persisting for a long duration or constantly recurring, especially of an illness.",
+          "example": "Clinicians distinguish chronic inflammation from brief post-injury swelling.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "acute",
+      "pos": "adj",
+      "prevalence_z": 1.48,
+      "zipf": 4.74,
+      "ipa": "/əˈkjuːt/",
+      "senses": [
+        {
+          "gloss": "Severe, intense, or keenly perceptive.",
+          "example": "An acute shortage of fresh water forced rationing across the basin.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Having a sharp, discerning mind or heightened sensory ability.",
+          "example": "She displayed an acute ear for subtle harmonic shifts.",
+          "parent_gloss": "Severe, intense, or keenly perceptive.",
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "acute",
+      "pos": "adj",
+      "prevalence_z": 1.22,
+      "zipf": 4.3,
+      "ipa": "/əˈkjuːt/",
+      "senses": [
+        {
+          "gloss": "Of a disease or symptom, having a rapid onset and relatively short, severe course.",
+          "example": "Emergency rooms prioritize acute chest pain immediately upon triage.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        },
+        {
+          "gloss": "Of an angle, measuring strictly less than 90 degrees.",
+          "example": "Every equilateral triangle contains three acute angles of 60 degrees.",
+          "parent_gloss": null,
+          "tags": [
+            "geometry"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 2,
+      "unlock_after_card_id": "acute#adj#e1#c1",
+      "topics": [
+        "medicine",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "benign",
+      "pos": "adj",
+      "prevalence_z": 1.35,
+      "zipf": 4.36,
+      "ipa": "/bɪˈnaɪn/",
+      "senses": [
+        {
+          "gloss": "Gentle, kindly, and favorable in nature or effect.",
+          "example": "A benign autumn climate extended the grape harvest by two weeks.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Of a tumor or growth, non-malignant and not invading surrounding tissue.",
+          "example": "Pathology confirmed that the excised nodule was entirely benign.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "algorithm",
+      "pos": "noun",
+      "prevalence_z": 1.5,
+      "zipf": 4.88,
+      "ipa": "/ˈælɡəɹɪðəm/",
+      "senses": [
+        {
+          "gloss": "A finite, well-defined sequence of instructions for solving a computational problem.",
+          "example": "The sorting algorithm runs in linearithmic time even in the worst case.",
+          "parent_gloss": null,
+          "tags": [
+            "computing"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "latency",
+      "pos": "noun",
+      "prevalence_z": 1.18,
+      "zipf": 4.24,
+      "ipa": "/ˈleɪtənsi/",
+      "senses": [
+        {
+          "gloss": "The delay between initiating a stimulus or request and observing the resulting response.",
+          "example": "Caching thumbnails on local disk reduced card-flip latency to a few milliseconds.",
+          "parent_gloss": null,
+          "tags": [
+            "computing"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "heuristic",
+      "pos": "noun",
+      "prevalence_z": 0.84,
+      "zipf": 3.78,
+      "ipa": "/hjʊəˈɹɪstɪk/",
+      "senses": [
+        {
+          "gloss": "A practical rule of thumb or shortcut strategy that yields good-enough solutions quickly.",
+          "example": "The route planner uses a geographic heuristic to prune unpromising paths.",
+          "parent_gloss": null,
+          "tags": [
+            "computing",
+            "psychology"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing",
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "metaphor",
+      "pos": "noun",
+      "prevalence_z": 1.58,
+      "zipf": 4.64,
+      "ipa": "/ˈmɛtəfɔːɹ/",
+      "senses": [
+        {
+          "gloss": "A figure of speech describing one thing in terms of another to highlight a hidden resemblance.",
+          "example": "Calling memory a palimpsest is a rich metaphor for how recollections overwrite one another.",
+          "parent_gloss": null,
+          "tags": [
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "allegory",
+      "pos": "noun",
+      "prevalence_z": 1.24,
+      "zipf": 3.96,
+      "ipa": "/ˈælɪɡəɹi/",
+      "senses": [
+        {
+          "gloss": "A narrative or artwork in which characters and events systematically symbolize abstract moral or political ideas.",
+          "example": "Critics read the voyage as an allegory of civic decay.",
+          "parent_gloss": null,
+          "tags": [
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "irony",
+      "pos": "noun",
+      "prevalence_z": 1.6,
+      "zipf": 4.76,
+      "ipa": "/ˈaɪɹəni/",
+      "senses": [
+        {
+          "gloss": "Expression of meaning through language that normally signifies the opposite, typically for subtle humor or critique.",
+          "example": "Her dry irony was lost on readers who took the pamphlet at face value.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A state of affairs or outcome starkly contrary to what was expected.",
+          "example": "By a bitter irony, the fireproof vault suffered water damage from the sprinklers.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "satire",
+      "pos": "noun",
+      "prevalence_z": 1.52,
+      "zipf": 4.52,
+      "ipa": "/ˈsætaɪəɹ/",
+      "senses": [
+        {
+          "gloss": "The use of humor, exaggeration, or ridicule to expose institutional folly or vice.",
+          "example": "Swift's biting satire skewered the bureaucratic obsessions of his era.",
+          "parent_gloss": null,
+          "tags": [
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "empirical",
+      "pos": "adj",
+      "prevalence_z": 1.28,
+      "zipf": 4.44,
+      "ipa": "/ɪmˈpɪɹɪkəl/",
+      "senses": [
+        {
+          "gloss": "Based on, concerned with, or verifiable by direct observation or experiment rather than pure theory.",
+          "example": "The claim rested on decades of empirical measurements across six continents.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science",
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "hypothesis",
+      "pos": "noun",
+      "prevalence_z": 1.55,
+      "zipf": 4.72,
+      "ipa": "/haɪˈpɒθəsɪs/",
+      "senses": [
+        {
+          "gloss": "A testable supposition proposed as a starting point for further scientific investigation.",
+          "example": "Field trials failed to confirm the initial hypothesis about soil salinity.",
+          "parent_gloss": null,
+          "tags": [
+            "science"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": [
+        "hypotheses"
+      ]
+    },
+    {
+      "lemma": "entropy",
+      "pos": "noun",
+      "prevalence_z": 1.16,
+      "zipf": 4.14,
+      "ipa": "/ˈɛntɹəpi/",
+      "senses": [
+        {
+          "gloss": "A thermodynamic quantity measuring the unavailability of thermal energy for mechanical work, associated with disorder.",
+          "example": "In an isolated system, total entropy never decreases.",
+          "parent_gloss": null,
+          "tags": [
+            "physics"
+          ]
+        },
+        {
+          "gloss": "In information theory, the average uncertainty or information content of a random variable.",
+          "example": "Adaptive testing chooses the question that minimizes expected posterior entropy.",
+          "parent_gloss": null,
+          "tags": [
+            "computing",
+            "mathematics"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science",
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "axiom",
+      "pos": "noun",
+      "prevalence_z": 1.04,
+      "zipf": 3.84,
+      "ipa": "/ˈæksiəm/",
+      "senses": [
+        {
+          "gloss": "A statement or proposition accepted as self-evidently true as a foundation for further reasoning.",
+          "example": "Euclid built plane geometry from five concise axioms.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "dialectic",
+      "pos": "noun",
+      "prevalence_z": 0.82,
+      "zipf": 3.66,
+      "ipa": "/ˌdaɪəˈlɛktɪk/",
+      "senses": [
+        {
+          "gloss": "The art of investigating truth through reasoned dialogue between opposing viewpoints.",
+          "example": "Socratic dialectic probes hidden contradictions in everyday definitions.",
+          "parent_gloss": null,
+          "tags": [
+            "philosophy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "altruism",
+      "pos": "noun",
+      "prevalence_z": 1.26,
+      "zipf": 3.98,
+      "ipa": "/ˈæltɹuɪzəm/",
+      "senses": [
+        {
+          "gloss": "Disinterested and selfless concern for the well-being of others.",
+          "example": "Evolutionary biologists debate how reciprocal altruism arises in social species.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "stochastic",
+      "pos": "adj",
+      "prevalence_z": 0.8,
+      "zipf": 3.86,
+      "ipa": "/stəˈkæstɪk/",
+      "senses": [
+        {
+          "gloss": "Having a random probability distribution that may be analyzed statistically but not predicted precisely.",
+          "example": "Rainfall runoff was modeled as a stochastic process rather than a deterministic curve.",
+          "parent_gloss": null,
+          "tags": [
+            "mathematics",
+            "computing"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "tacit",
+      "pos": "adj",
+      "prevalence_z": 1.06,
+      "zipf": 4.02,
+      "ipa": "/ˈtæsɪt/",
+      "senses": [
+        {
+          "gloss": "Understood or implied without being openly stated.",
+          "example": "Their silence signaled tacit approval of the compromise.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "reticent",
+      "pos": "adj",
+      "prevalence_z": 0.92,
+      "zipf": 3.64,
+      "ipa": "/ˈɹɛtɪsənt/",
+      "senses": [
+        {
+          "gloss": "Disinclined to reveal one's thoughts, feelings, or details readily; reserved.",
+          "example": "He remained reticent about his years in the diplomatic service.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "lucid",
+      "pos": "adj",
+      "prevalence_z": 1.3,
+      "zipf": 4.12,
+      "ipa": "/ˈluːsɪd/",
+      "senses": [
+        {
+          "gloss": "Expressed clearly and effortlessly easy to understand.",
+          "example": "Her monograph offers a remarkably lucid guide to constitutional history.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Showing full mental clarity and rational awareness.",
+          "example": "After the fever broke, the patient was calm and lucid.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "placid",
+      "pos": "adj",
+      "prevalence_z": 1.14,
+      "zipf": 3.74,
+      "ipa": "/ˈplæsɪd/",
+      "senses": [
+        {
+          "gloss": "Not easily upset or excited; calm and tranquil.",
+          "example": "At sunrise the mountain lake lay as placid as polished glass.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "arduous",
+      "pos": "adj",
+      "prevalence_z": 1.22,
+      "zipf": 3.88,
+      "ipa": "/ˈɑːɹdʒuəs/",
+      "senses": [
+        {
+          "gloss": "Involving sustained strenuous effort; difficult and tiring.",
+          "example": "Restoring the flood-damaged frescoes proved an arduous five-year undertaking.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "frugal",
+      "pos": "adj",
+      "prevalence_z": 1.45,
+      "zipf": 4.08,
+      "ipa": "/ˈfɹuːɡəl/",
+      "senses": [
+        {
+          "gloss": "Sparing or economical with money, food, or resources.",
+          "example": "Years of frugal habits allowed them to weather the downturn without debt.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "austere",
+      "pos": "adj",
+      "prevalence_z": 1.12,
+      "zipf": 3.94,
+      "ipa": "/ɔːˈstɪəɹ/",
+      "senses": [
+        {
+          "gloss": "Severe or strict in manner, attitude, or appearance; unadorned.",
+          "example": "The monastery's austere whitewashed chapel contained only oak benches.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "laconic",
+      "pos": "adj",
+      "prevalence_z": 0.58,
+      "zipf": 3.26,
+      "ipa": "/ləˈkɒnɪk/",
+      "senses": [
+        {
+          "gloss": "Using very few words; pithy to the point of seeming brusque.",
+          "example": "His laconic reply—'Noted'—gave away none of his frustration.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "garrulous",
+      "pos": "adj",
+      "prevalence_z": 0.44,
+      "zipf": 3.02,
+      "ipa": "/ˈɡæɹələs/",
+      "senses": [
+        {
+          "gloss": "Excessively talkative, especially on trivial matters.",
+          "example": "A garrulous cabdriver recounted every neighborhood feud since 1984.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "loquacious",
+      "pos": "adj",
+      "prevalence_z": 0.54,
+      "zipf": 3.14,
+      "ipa": "/loʊˈkweɪʃəs/",
+      "senses": [
+        {
+          "gloss": "Tending to talk a great deal; voluble.",
+          "example": "Usually quiet during meetings, he grew surprisingly loquacious over dinner.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "perspicacious",
+      "pos": "adj",
+      "prevalence_z": 0.18,
+      "zipf": 2.76,
+      "ipa": "/ˌpɜːspɪˈkeɪʃəs/",
+      "senses": [
+        {
+          "gloss": "Having a ready, penetrating insight into complex matters; shrewdly discerning.",
+          "example": "A perspicacious auditor spotted the mismatch buried in footnote nine.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "sagacious",
+      "pos": "adj",
+      "prevalence_z": 0.4,
+      "zipf": 3.04,
+      "ipa": "/səˈɡeɪʃəs/",
+      "senses": [
+        {
+          "gloss": "Having or showing keen mental discernment and sound practical judgment.",
+          "example": "Her sagacious counsel prevented the board from overpaying for the subsidiary.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "obsequious",
+      "pos": "adj",
+      "prevalence_z": 0.52,
+      "zipf": 3.2,
+      "ipa": "/əbˈsiːkwiəs/",
+      "senses": [
+        {
+          "gloss": "Obedient or attentive to an excessive, servile, or flattering degree.",
+          "example": "The minister distrusted obsequious aides who praised every draft without question.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "sycophant",
+      "pos": "noun",
+      "prevalence_z": 0.7,
+      "zipf": 3.44,
+      "ipa": "/ˈsɪkəfænt/",
+      "senses": [
+        {
+          "gloss": "A person who acts obsequiously toward someone powerful in order to gain advantage.",
+          "example": "Surrounded by sycophants, the executive rarely heard honest criticism.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "iconoclast",
+      "pos": "noun",
+      "prevalence_z": 0.62,
+      "zipf": 3.48,
+      "ipa": "/aɪˈkɒnəklæst/",
+      "senses": [
+        {
+          "gloss": "A person who attacks or overturns cherished beliefs, traditions, or institutions.",
+          "example": "As an architectural iconoclast, she rejected every ornament of the classical revival.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "equanimity",
+      "pos": "noun",
+      "prevalence_z": 0.66,
+      "zipf": 3.46,
+      "ipa": "/ˌiːkwəˈnɪmɪti/",
+      "senses": [
+        {
+          "gloss": "Mental calmness, composure, and evenness of temper, especially under stress.",
+          "example": "She accepted both sudden praise and harsh setbacks with quiet equanimity.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "magnanimous",
+      "pos": "adj",
+      "prevalence_z": 0.74,
+      "zipf": 3.5,
+      "ipa": "/mæɡˈnænɪməs/",
+      "senses": [
+        {
+          "gloss": "Generous and forgiving, especially toward a rival or someone less powerful.",
+          "example": "In a magnanimous gesture, the winner credited her opponent's rigorous research.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "parsimonious",
+      "pos": "adj",
+      "prevalence_z": 0.38,
+      "zipf": 3.18,
+      "ipa": "/ˌpɑːɹsɪˈmoʊniəs/",
+      "senses": [
+        {
+          "gloss": "Unwilling to spend money or use resources; stingily economical.",
+          "example": "Parsimonious funding left the regional archive unable to digitize its maps.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "In science, favoring the simplest model with the fewest assumptions.",
+          "example": "Statisticians prefer a parsimonious model that explains the data without overfitting.",
+          "parent_gloss": null,
+          "tags": [
+            "science"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "penurious",
+      "pos": "adj",
+      "prevalence_z": 0.14,
+      "zipf": 2.66,
+      "ipa": "/pəˈnjʊəɹiəs/",
+      "senses": [
+        {
+          "gloss": "Extremely poor; poverty-stricken.",
+          "example": "The novelist grew up in penurious circumstances on the outskirts of the port.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Miserly or excessively frugal.",
+          "example": "Even after his fortune doubled, his penurious habits never softened.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "recalcitrant",
+      "pos": "adj",
+      "prevalence_z": 0.46,
+      "zipf": 3.24,
+      "ipa": "/ɹɪˈkælsɪtɹənt/",
+      "senses": [
+        {
+          "gloss": "Having an obstinately uncooperative attitude toward authority or discipline.",
+          "example": "Mediators struggled to bring the recalcitrant faction back to the bargaining table.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "intransigent",
+      "pos": "adj",
+      "prevalence_z": 0.56,
+      "zipf": 3.42,
+      "ipa": "/ɪnˈtɹænzɪdʒənt/",
+      "senses": [
+        {
+          "gloss": "Unwilling or refusing to change one's views or agree to a compromise.",
+          "example": "Both delegations remained intransigent on the border timetable.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "obdurate",
+      "pos": "adj",
+      "prevalence_z": 0.22,
+      "zipf": 2.84,
+      "ipa": "/ˈɒbdjʊɹət/",
+      "senses": [
+        {
+          "gloss": "Stubbornly refusing to change one's opinion or course of action; hardened against persuasion.",
+          "example": "Despite mounting petitions, the council remained obdurate in its decision.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "capricious",
+      "pos": "adj",
+      "prevalence_z": 0.68,
+      "zipf": 3.54,
+      "ipa": "/kəˈpɹɪʃəs/",
+      "senses": [
+        {
+          "gloss": "Given to sudden and unaccountable changes of mood, whim, or behavior.",
+          "example": "Spring weather in the high passes is notoriously capricious.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "mercurial",
+      "pos": "adj",
+      "prevalence_z": 0.64,
+      "zipf": 3.52,
+      "ipa": "/mɜːɹˈkjʊəɹiəl/",
+      "senses": [
+        {
+          "gloss": "Subject to sudden, volatile changes of mood or temperament; lively and unpredictable.",
+          "example": "The conductor's mercurial temperament kept the orchestra alert during rehearsals.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "quixotic",
+      "pos": "adj",
+      "prevalence_z": 0.6,
+      "zipf": 3.48,
+      "ipa": "/kwɪkˈsɒtɪk/",
+      "senses": [
+        {
+          "gloss": "Exceedingly idealistic, romantic, and impractical.",
+          "example": "Critics dismissed the plan to revive steam ferries as a quixotic nostalgia project.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "sanguine",
+      "pos": "adj",
+      "prevalence_z": 0.5,
+      "zipf": 3.36,
+      "ipa": "/ˈsæŋɡwɪn/",
+      "senses": [
+        {
+          "gloss": "Optimistic or confident, especially in a difficult or uncertain situation.",
+          "example": "Despite early setbacks, the engineers remained sanguine about the launch schedule.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "phlegmatic",
+      "pos": "adj",
+      "prevalence_z": 0.28,
+      "zipf": 2.92,
+      "ipa": "/flɛɡˈmætɪk/",
+      "senses": [
+        {
+          "gloss": "Having an unemotional, stoically calm, and stolid disposition.",
+          "example": "Our phlegmatic guide brewed tea calmly while the squall battered the tent.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "torpor",
+      "pos": "noun",
+      "prevalence_z": 0.34,
+      "zipf": 3.06,
+      "ipa": "/ˈtɔːɹpər/",
+      "senses": [
+        {
+          "gloss": "A state of physical or mental inactivity; lethargy.",
+          "example": "Midday heat settled a drowsy torpor over the harbor.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "A temporary physiological state of reduced metabolic rate in animals.",
+          "example": "Hummingbirds enter nightly torpor to conserve energy in cold weather.",
+          "parent_gloss": null,
+          "tags": [
+            "biology"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "lassitude",
+      "pos": "noun",
+      "prevalence_z": 0.24,
+      "zipf": 2.82,
+      "ipa": "/ˈlæsɪtjuːd/",
+      "senses": [
+        {
+          "gloss": "A state of physical or mental weariness; lack of energy.",
+          "example": "After three consecutive overnight shifts, a heavy lassitude overtook him.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "enervate",
+      "pos": "verb",
+      "prevalence_z": 0.16,
+      "zipf": 2.86,
+      "ipa": "/ˈɛnəɹveɪt/",
+      "senses": [
+        {
+          "gloss": "To cause someone to feel drained of energy, vitality, or resolve.",
+          "example": "Stifling humidity enervated the runners long before the halfway mark.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "exacerbate",
+      "pos": "verb",
+      "prevalence_z": 1.18,
+      "zipf": 4.34,
+      "ipa": "/ɪɡˈzæsəɹbeɪt/",
+      "senses": [
+        {
+          "gloss": "To make a problem, bad situation, or negative feeling worse.",
+          "example": "Delayed maintenance only exacerbated the congestion along the rail corridor.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "ameliorate",
+      "pos": "verb",
+      "prevalence_z": 0.65,
+      "zipf": 3.64,
+      "ipa": "/əˈmiːliəɹeɪt/",
+      "senses": [
+        {
+          "gloss": "To make something unsatisfactory or painful better and more tolerable.",
+          "example": "Targeted irrigation helped ameliorate the worst effects of the drought.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "assuage",
+      "pos": "verb",
+      "prevalence_z": 0.72,
+      "zipf": 3.58,
+      "ipa": "/əˈsweɪdʒ/",
+      "senses": [
+        {
+          "gloss": "To make an unpleasant feeling such as fear, guilt, or hunger less intense.",
+          "example": "Transparent test results helped assuage residents' concerns about water quality.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "mollify",
+      "pos": "verb",
+      "prevalence_z": 0.58,
+      "zipf": 3.32,
+      "ipa": "/ˈmɒlɪfaɪ/",
+      "senses": [
+        {
+          "gloss": "To appease the anger or anxiety of someone.",
+          "example": "A modest fare reduction did little to mollify frustrated commuters.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "placate",
+      "pos": "verb",
+      "prevalence_z": 0.75,
+      "zipf": 3.56,
+      "ipa": "/ˈpleɪkeɪt/",
+      "senses": [
+        {
+          "gloss": "To make someone less angry or hostile; to pacify.",
+          "example": "The spokesperson offered an immediate refund to placate angry ticket holders.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "obfuscate",
+      "pos": "verb",
+      "prevalence_z": 0.62,
+      "zipf": 3.6,
+      "ipa": "/ˈɒbfʌskeɪt/",
+      "senses": [
+        {
+          "gloss": "To render obscure, unclear, or unintelligible, often deliberately.",
+          "example": "Dense legal jargon seemed designed to obfuscate the fee schedule.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing",
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "equivocate",
+      "pos": "verb",
+      "prevalence_z": 0.48,
+      "zipf": 3.2,
+      "ipa": "/ɪˈkwɪvəkeɪt/",
+      "senses": [
+        {
+          "gloss": "To use ambiguous language so as to conceal the truth or avoid committing oneself.",
+          "example": "Asked directly about the budget overrun, the witness began to equivocate.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "prevaricate",
+      "pos": "verb",
+      "prevalence_z": 0.26,
+      "zipf": 2.94,
+      "ipa": "/pɹɪˈvæɹɪkeɪt/",
+      "senses": [
+        {
+          "gloss": "To speak or act in an evasive, misleading way; to dodge the truth.",
+          "example": "Inspectors warned the contractor not to prevaricate about the missing logs.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "mendacious",
+      "pos": "adj",
+      "prevalence_z": 0.2,
+      "zipf": 2.9,
+      "ipa": "/mɛnˈdeɪʃəs/",
+      "senses": [
+        {
+          "gloss": "Not telling the truth; habitually lying or deceitful.",
+          "example": "Archival receipts exposed the memoir's most dramatic episode as mendacious.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "veracity",
+      "pos": "noun",
+      "prevalence_z": 0.74,
+      "zipf": 3.68,
+      "ipa": "/vəˈɹæsɪti/",
+      "senses": [
+        {
+          "gloss": "Conformity to facts; habitual truthfulness and accuracy.",
+          "example": "Historians cross-checked parish ledgers to verify the veracity of the chronicle.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy",
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "probity",
+      "pos": "noun",
+      "prevalence_z": 0.1,
+      "zipf": 2.88,
+      "ipa": "/ˈpɹoʊbɪti/",
+      "senses": [
+        {
+          "gloss": "The quality of having strong moral principles; scrupulous honesty and decency.",
+          "example": "Her reputation for financial probity made her the natural choice to chair the audit.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "fastidious",
+      "pos": "adj",
+      "prevalence_z": 0.66,
+      "zipf": 3.34,
+      "ipa": "/fæˈstɪdiəs/",
+      "senses": [
+        {
+          "gloss": "Very attentive to and concerned about accuracy, cleanliness, and fine detail.",
+          "example": "The watchmaker was fastidious about keeping dust out of the workshop.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "scrupulous",
+      "pos": "adj",
+      "prevalence_z": 0.72,
+      "zipf": 3.48,
+      "ipa": "/ˈskɹuːpjʊləs/",
+      "senses": [
+        {
+          "gloss": "Diligent, thorough, and extremely attentive to detail.",
+          "example": "The botanist kept scrupulous field notes on every specimen.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Guided by strict moral integrity and conscience.",
+          "example": "She was scrupulous about disclosing even minor potential conflicts of interest.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "perfunctory",
+      "pos": "adj",
+      "prevalence_z": 0.56,
+      "zipf": 3.38,
+      "ipa": "/pəɹˈfʌŋktəɹi/",
+      "senses": [
+        {
+          "gloss": "Carried out with minimal effort, care, or reflection; merely routine.",
+          "example": "He gave the safety checklist only a perfunctory glance before signing.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "desultory",
+      "pos": "adj",
+      "prevalence_z": 0.12,
+      "zipf": 2.86,
+      "ipa": "/ˈdɛsəltɔːɹi/",
+      "senses": [
+        {
+          "gloss": "Lacking a clear plan, purpose, or sustained enthusiasm; drifting from one subject to another.",
+          "example": "A few desultory remarks trailed off as the rain tapped against the skylight.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "esoteric",
+      "pos": "adj",
+      "prevalence_z": 0.7,
+      "zipf": 3.74,
+      "ipa": "/ˌɛsəˈtɛɹɪk/",
+      "senses": [
+        {
+          "gloss": "Intended for or likely to be understood by only a small group with specialized knowledge.",
+          "example": "The footnote delved into esoteric debates over medieval tax law.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "recondite",
+      "pos": "adj",
+      "prevalence_z": -0.04,
+      "zipf": 2.68,
+      "ipa": "/ˈɹɛkəndaɪt/",
+      "senses": [
+        {
+          "gloss": "Little known; dealing with abstruse or obscure subject matter.",
+          "example": "The collector specialized in recondite treatises on seventeenth-century optics.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "abstruse",
+      "pos": "adj",
+      "prevalence_z": 0.3,
+      "zipf": 3.02,
+      "ipa": "/æbˈstɹuːs/",
+      "senses": [
+        {
+          "gloss": "Difficult to understand; obscure and overly intricate.",
+          "example": "Even graduate students found the appendix's notation needlessly abstruse.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "pellucid",
+      "pos": "adj",
+      "prevalence_z": 0.06,
+      "zipf": 2.7,
+      "ipa": "/pəˈluːsɪd/",
+      "senses": [
+        {
+          "gloss": "Translucently clear; sparklingly transparent.",
+          "example": "Pebbles shone clearly through the pellucid alpine stream.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Of prose or style, effortlessly clear and easy to comprehend.",
+          "example": "Her pellucid essays turned dense economic theory into gripping reading.",
+          "parent_gloss": null,
+          "tags": [
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "limpid",
+      "pos": "adj",
+      "prevalence_z": 0.32,
+      "zipf": 3.06,
+      "ipa": "/ˈlɪmpɪd/",
+      "senses": [
+        {
+          "gloss": "Completely clear and transparent; unclouded.",
+          "example": "Morning light filtered into the limpid shallows of the cove.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Of writing or music, melodious, clear, and effortless.",
+          "example": "The pianist drew a limpid tone from the upper register.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "diaphanous",
+      "pos": "adj",
+      "prevalence_z": 0.22,
+      "zipf": 2.92,
+      "ipa": "/daɪˈæfənəs/",
+      "senses": [
+        {
+          "gloss": "Especially of fabric, light, delicate, and semi-transparent.",
+          "example": "A breeze stirred the diaphanous linen curtains along the veranda.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "evanescent",
+      "pos": "adj",
+      "prevalence_z": 0.18,
+      "zipf": 2.94,
+      "ipa": "/ˌɛvəˈnɛsənt/",
+      "senses": [
+        {
+          "gloss": "Soon passing out of sight, memory, or existence; quickly fading.",
+          "example": "The rainbow proved evanescent, dissolving before she could raise her camera.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "fugacious",
+      "pos": "adj",
+      "prevalence_z": -0.08,
+      "zipf": 2.12,
+      "ipa": "/fjuːˈɡeɪʃəs/",
+      "senses": [
+        {
+          "gloss": "Tending to disappear swiftly; fleeting.",
+          "example": "Botanists describe petals that drop immediately after opening as fugacious.",
+          "parent_gloss": null,
+          "tags": [
+            "botany",
+            "formal"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "inchoate",
+      "pos": "adj",
+      "prevalence_z": 0.04,
+      "zipf": 2.96,
+      "ipa": "/ɪnˈkoʊət/",
+      "senses": [
+        {
+          "gloss": "Just begun and not yet fully formed or developed; rudimentary.",
+          "example": "At the first workshop, the proposal was still an inchoate sketch of ideas.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "nascent",
+      "pos": "adj",
+      "prevalence_z": 0.58,
+      "zipf": 3.74,
+      "ipa": "/ˈneɪsənt/",
+      "senses": [
+        {
+          "gloss": "Just coming into existence and beginning to display signs of future potential.",
+          "example": "Cheap battery storage accelerated the region's nascent microgrid industry.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "putative",
+      "pos": "adj",
+      "prevalence_z": 0.36,
+      "zipf": 3.4,
+      "ipa": "/ˈpjuːtətɪv/",
+      "senses": [
+        {
+          "gloss": "Generally considered, reputed, or assumed to be the case.",
+          "example": "Researchers sequenced the putative ancestor of the modern grain cultivar.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "ostensible",
+      "pos": "adj",
+      "prevalence_z": 0.68,
+      "zipf": 3.54,
+      "ipa": "/ɒˈstɛnsɪbəl/",
+      "senses": [
+        {
+          "gloss": "Stated or appearing to be true, though not necessarily the real motive or fact.",
+          "example": "The ostensible purpose of the visit was inspection, though diplomacy drove the agenda.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "susurrus",
+      "pos": "noun",
+      "prevalence_z": -0.62,
+      "zipf": 2.34,
+      "ipa": "/suːˈsʌɹəs/",
+      "senses": [
+        {
+          "gloss": "A soft whispering, murmuring, or rustling sound.",
+          "example": "Only the dry susurrus of reeds broke the quiet along the marsh.",
+          "parent_gloss": null,
+          "tags": [
+            "literary"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "sesquipedalian",
+      "pos": "adj",
+      "prevalence_z": -0.52,
+      "zipf": 2.42,
+      "ipa": "/ˌsɛskwɪpɪˈdeɪliən/",
+      "senses": [
+        {
+          "gloss": "Characterized by long words; given to using polysyllabic vocabulary.",
+          "example": "The editor trimmed his sesquipedalian draft into crisp, direct sentences.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "vituperative",
+      "pos": "adj",
+      "prevalence_z": -0.34,
+      "zipf": 2.62,
+      "ipa": "/vɪˈtjuːpəɹətɪv/",
+      "senses": [
+        {
+          "gloss": "Bitter and abusive in speech or writing.",
+          "example": "Pamphleteers traded vituperative attacks throughout the election summer.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "contumacious",
+      "pos": "adj",
+      "prevalence_z": -0.76,
+      "zipf": 2.04,
+      "ipa": "/ˌkɒntjuːˈmeɪʃəs/",
+      "senses": [
+        {
+          "gloss": "Stubbornly or willfully disobedient to authority, especially a court order.",
+          "example": "The judge fined the contumacious witness for repeatedly ignoring the subpoena.",
+          "parent_gloss": null,
+          "tags": [
+            "law",
+            "formal"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "ultracrepidarian",
+      "pos": "adj",
+      "prevalence_z": -0.88,
+      "zipf": 1.84,
+      "ipa": "/ˌʌltɹəˌkɹɛpɪˈdɛəɹiən/",
+      "senses": [
+        {
+          "gloss": "Expressing opinions on matters outside one's actual area of knowledge or competence.",
+          "example": "Commentators grew wary of ultracrepidarian pundits pronouncing on epidemiology.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "pusillanimous",
+      "pos": "adj",
+      "prevalence_z": -0.42,
+      "zipf": 2.52,
+      "ipa": "/ˌpjuːsɪˈlænɪməs/",
+      "senses": [
+        {
+          "gloss": "Showing a lack of courage or determination; timid and fainthearted.",
+          "example": "Critics called the sudden retreat a pusillanimous surrender to lobbying.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "jejune",
+      "pos": "adj",
+      "prevalence_z": -0.38,
+      "zipf": 2.76,
+      "ipa": "/dʒɪˈdʒuːn/",
+      "senses": [
+        {
+          "gloss": "Naive, simplistic, and superficial.",
+          "example": "The reviewer dismissed the film's jejune political commentary.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Dry, dull, and lacking intellectual nourishment.",
+          "example": "Hours of jejune committee minutes tested the archivist's patience.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "anodyne",
+      "pos": "adj",
+      "prevalence_z": -0.22,
+      "zipf": 3.04,
+      "ipa": "/ˈænədaɪn/",
+      "senses": [
+        {
+          "gloss": "Not likely to provoke offense or disagreement; blandly inoffensive.",
+          "example": "The press release offered only anodyne assurances after the outage.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Relieving or soothing physical pain.",
+          "example": "Early herbalists brewed willow bark as a mild anodyne draft.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "apocryphal",
+      "pos": "adj",
+      "prevalence_z": -0.12,
+      "zipf": 3.26,
+      "ipa": "/əˈpɒkɹɪfəl/",
+      "senses": [
+        {
+          "gloss": "Of a story or statement, widely circulated as true though of doubtful authenticity.",
+          "example": "The tale of Newton's falling apple is likely embellished, if not wholly apocryphal.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "tendentious",
+      "pos": "adj",
+      "prevalence_z": -0.3,
+      "zipf": 2.92,
+      "ipa": "/tɛnˈdɛnʃəs/",
+      "senses": [
+        {
+          "gloss": "Expressing or promoting a partisan, biased point of view rather than balanced inquiry.",
+          "example": "The defense objected to the prosecutor's tendentious framing of the timeline.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "propinquity",
+      "pos": "noun",
+      "prevalence_z": -0.56,
+      "zipf": 2.36,
+      "ipa": "/pɹəˈpɪŋkwɪti/",
+      "senses": [
+        {
+          "gloss": "The state of being close to someone or something in space, time, or kinship.",
+          "example": "Geographic propinquity fostered lively trade between the two port cities.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "consanguinity",
+      "pos": "noun",
+      "prevalence_z": -0.48,
+      "zipf": 2.58,
+      "ipa": "/ˌkɒnsæŋˈɡwɪnɪti/",
+      "senses": [
+        {
+          "gloss": "The quality of being descended from the same ancestor; blood relationship.",
+          "example": "Inheritance statutes specify precise degrees of consanguinity.",
+          "parent_gloss": null,
+          "tags": [
+            "law",
+            "genetics"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law",
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "usufruct",
+      "pos": "noun",
+      "prevalence_z": -0.82,
+      "zipf": 2.14,
+      "ipa": "/ˈjuːzjʊfɹʌkt/",
+      "senses": [
+        {
+          "gloss": "The legal right to enjoy the use and fruits of another's property without damaging or altering its substance.",
+          "example": "Under civil law, the surviving spouse retained usufruct of the vineyard for life.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "estoppel",
+      "pos": "noun",
+      "prevalence_z": -0.64,
+      "zipf": 2.74,
+      "ipa": "/ɪˈstɒpəl/",
+      "senses": [
+        {
+          "gloss": "A legal principle that bars a party from asserting something contrary to their prior word or conduct.",
+          "example": "The tenant invoked promissory estoppel after relying on the landlord's written pledge.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "tortfeasor",
+      "pos": "noun",
+      "prevalence_z": -0.78,
+      "zipf": 2.38,
+      "ipa": "/ˈtɔːɹtfiːzər/",
+      "senses": [
+        {
+          "gloss": "A person or entity who commits a civil wrong (tort) giving rise to legal liability.",
+          "example": "Statutes on comparative fault apportion damages among multiple tortfeasors.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "certiorari",
+      "pos": "noun",
+      "prevalence_z": -0.58,
+      "zipf": 2.84,
+      "ipa": "/ˌsɜːɹʃiəˈɹɛəɹaɪ/",
+      "senses": [
+        {
+          "gloss": "A writ by which a higher court orders a lower court to deliver its record for judicial review.",
+          "example": "The Supreme Court granted certiorari to resolve the split among circuit courts.",
+          "parent_gloss": null,
+          "tags": [
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "iatrogenic",
+      "pos": "adj",
+      "prevalence_z": -0.6,
+      "zipf": 2.72,
+      "ipa": "/aɪˌætɹəˈdʒɛnɪk/",
+      "senses": [
+        {
+          "gloss": "Relating to illness or injury inadvertently induced by medical examination or treatment.",
+          "example": "Careful dosage monitoring reduced iatrogenic complications in elderly patients.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "idiopathic",
+      "pos": "adj",
+      "prevalence_z": -0.46,
+      "zipf": 2.98,
+      "ipa": "/ˌɪdiəˈpæθɪk/",
+      "senses": [
+        {
+          "gloss": "Relating to a disease or condition that arises spontaneously with no identifiable cause.",
+          "example": "After ruling out infection and toxin exposure, clinicians classified the neuropathy as idiopathic.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "prodromal",
+      "pos": "adj",
+      "prevalence_z": -0.72,
+      "zipf": 2.44,
+      "ipa": "/pɹoʊˈdɹoʊməl/",
+      "senses": [
+        {
+          "gloss": "Relating to an early warning symptom that precedes the full onset of a disease.",
+          "example": "Visual aura often acts as a prodromal sign of an approaching migraine.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "nosocomial",
+      "pos": "adj",
+      "prevalence_z": -0.74,
+      "zipf": 2.56,
+      "ipa": "/ˌnɒsəˈkoʊmiəl/",
+      "senses": [
+        {
+          "gloss": "Originating or acquired inside a hospital or healthcare facility.",
+          "example": "Strict hand-hygiene protocols sharply lowered rates of nosocomial infection.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "anhedonia",
+      "pos": "noun",
+      "prevalence_z": -0.4,
+      "zipf": 2.82,
+      "ipa": "/ˌænhɪˈdoʊniə/",
+      "senses": [
+        {
+          "gloss": "Inability to experience pleasure from activities normally found enjoyable.",
+          "example": "Persistent anhedonia is a core clinical feature evaluated during mood assessments.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine",
+            "psychology"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "borborygmus",
+      "pos": "noun",
+      "prevalence_z": -0.9,
+      "zipf": 1.78,
+      "ipa": "/ˌbɔːɹbəˈɹɪɡməs/",
+      "senses": [
+        {
+          "gloss": "A rumbling or gurgling noise produced by gas moving through the intestines.",
+          "example": "An audible borborygmus broke the silence of the packed examination hall.",
+          "parent_gloss": null,
+          "tags": [
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": [
+        "borborygmi"
+      ]
+    },
+    {
+      "lemma": "aporia",
+      "pos": "noun",
+      "prevalence_z": -0.68,
+      "zipf": 2.54,
+      "ipa": "/əˈpɔːɹiə/",
+      "senses": [
+        {
+          "gloss": "An irresolvable internal contradiction or state of genuine philosophical perplexity.",
+          "example": "Many early Platonic dialogues end in aporia, inviting readers to keep questioning.",
+          "parent_gloss": null,
+          "tags": [
+            "philosophy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy",
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "solipsism",
+      "pos": "noun",
+      "prevalence_z": -0.2,
+      "zipf": 3.12,
+      "ipa": "/ˈsɒlɪpsɪzəm/",
+      "senses": [
+        {
+          "gloss": "The philosophical view that only one's own mind is sure to exist.",
+          "example": "Critics argued that radical skepticism risked sliding into solipsism.",
+          "parent_gloss": null,
+          "tags": [
+            "philosophy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "epistemology",
+      "pos": "noun",
+      "prevalence_z": -0.16,
+      "zipf": 3.42,
+      "ipa": "/ɪˌpɪstɪˈmɒlədʒi/",
+      "senses": [
+        {
+          "gloss": "The branch of philosophy investigating the nature, sources, and limits of human knowledge.",
+          "example": "The seminar surveyed twentieth-century epistemology from logical positivism to reliabilism.",
+          "parent_gloss": null,
+          "tags": [
+            "philosophy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "deontology",
+      "pos": "noun",
+      "prevalence_z": -0.44,
+      "zipf": 2.76,
+      "ipa": "/ˌdiːɒnˈtɒlədʒi/",
+      "senses": [
+        {
+          "gloss": "An ethical framework judging the morality of actions by adherence to duties and rules rather than consequences.",
+          "example": "Kantian deontology forbids treating any rational agent merely as a means.",
+          "parent_gloss": null,
+          "tags": [
+            "philosophy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "hermeneutics",
+      "pos": "noun",
+      "prevalence_z": -0.36,
+      "zipf": 3.06,
+      "ipa": "/ˌhɜːɹməˈnjuːtɪks/",
+      "senses": [
+        {
+          "gloss": "The theory and methodology of textual and historical interpretation.",
+          "example": "Legal hermeneutics examines how statutory text interacts with historical intent.",
+          "parent_gloss": null,
+          "tags": [
+            "philosophy",
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy",
+        "literature",
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "idempotent",
+      "pos": "adj",
+      "prevalence_z": -0.5,
+      "zipf": 2.88,
+      "ipa": "/ˌaɪdɛmˈpoʊtənt/",
+      "senses": [
+        {
+          "gloss": "Denoting an operation that produces the same result whether applied once or repeatedly.",
+          "example": "Designing payment retries to be idempotent prevents accidental double billing.",
+          "parent_gloss": null,
+          "tags": [
+            "computing",
+            "mathematics"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "memoization",
+      "pos": "noun",
+      "prevalence_z": -0.54,
+      "zipf": 2.78,
+      "ipa": "/ˌmɛmoʊaɪˈzeɪʃən/",
+      "senses": [
+        {
+          "gloss": "An optimization technique that caches the outputs of expensive pure function calls for repeated inputs.",
+          "example": "Adding memoization reduced the recursive path-finder from exponential to polynomial time.",
+          "parent_gloss": null,
+          "tags": [
+            "computing"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "homomorphism",
+      "pos": "noun",
+      "prevalence_z": -0.66,
+      "zipf": 2.74,
+      "ipa": "/ˌhoʊməˈmɔːɹfɪzəm/",
+      "senses": [
+        {
+          "gloss": "A structure-preserving map between two algebraic structures such as groups or rings.",
+          "example": "The determinant defines a multiplicative homomorphism from invertible matrices to nonzero scalars.",
+          "parent_gloss": null,
+          "tags": [
+            "mathematics",
+            "computing"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "eigenvalue",
+      "pos": "noun",
+      "prevalence_z": -0.28,
+      "zipf": 3.18,
+      "ipa": "/ˈaɪɡənˌvæljuː/",
+      "senses": [
+        {
+          "gloss": "A scalar factor by which a linear transformation scales a corresponding nonzero eigenvector.",
+          "example": "The dominant eigenvalue of the transition matrix governs long-term growth.",
+          "parent_gloss": null,
+          "tags": [
+            "mathematics",
+            "computing"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "computing",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "ekphrasis",
+      "pos": "noun",
+      "prevalence_z": -0.8,
+      "zipf": 2.16,
+      "ipa": "/ˈɛkfɹəsɪs/",
+      "senses": [
+        {
+          "gloss": "A vivid, detailed literary description of or commentary on a visual work of art.",
+          "example": "Homer's account of the shield of Achilles is the archetype of classical ekphrasis.",
+          "parent_gloss": null,
+          "tags": [
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "synecdoche",
+      "pos": "noun",
+      "prevalence_z": -0.42,
+      "zipf": 2.7,
+      "ipa": "/sɪˈnɛkdəki/",
+      "senses": [
+        {
+          "gloss": "A figure of speech in which a part stands for the whole, or the whole stands for a part.",
+          "example": "Referring to sailors as 'all hands on deck' is a classic example of synecdoche.",
+          "parent_gloss": null,
+          "tags": [
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "bildungsroman",
+      "pos": "noun",
+      "prevalence_z": -0.32,
+      "zipf": 2.84,
+      "ipa": "/ˈbɪldʊŋzɹoʊˌmɑːn/",
+      "senses": [
+        {
+          "gloss": "A novel tracing the psychological, moral, and intellectual maturation of a young protagonist.",
+          "example": "Her debut book reimagined the traditional bildungsroman across three decades of migration.",
+          "parent_gloss": null,
+          "tags": [
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "chiaroscuro",
+      "pos": "noun",
+      "prevalence_z": -0.26,
+      "zipf": 2.9,
+      "ipa": "/kiˌɑːɹəˈskjʊəɹoʊ/",
+      "senses": [
+        {
+          "gloss": "The dramatic interplay of strong light and deep shadow in painting, photography, or prose.",
+          "example": "Caravaggio used intense chiaroscuro to sculpt figures out of darkness.",
+          "parent_gloss": null,
+          "tags": [
+            "art",
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "allopatric",
+      "pos": "adj",
+      "prevalence_z": -0.7,
+      "zipf": 2.4,
+      "ipa": "/ˌæləˈpætɹɪk/",
+      "senses": [
+        {
+          "gloss": "Of biological populations or speciation, occurring in separate, non-overlapping geographic areas.",
+          "example": "Rising sea levels split the archipelago's lizards into allopatric lineages.",
+          "parent_gloss": null,
+          "tags": [
+            "biology"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "pleiotropy",
+      "pos": "noun",
+      "prevalence_z": -0.76,
+      "zipf": 2.36,
+      "ipa": "/plaɪˈɒtɹəpi/",
+      "senses": [
+        {
+          "gloss": "The phenomenon in which a single gene influences two or more seemingly unrelated phenotypic traits.",
+          "example": "Antagonistic pleiotropy may explain why traits helpful early in life carry late-life costs.",
+          "parent_gloss": null,
+          "tags": [
+            "genetics"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science",
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "benthic",
+      "pos": "adj",
+      "prevalence_z": -0.56,
+      "zipf": 2.86,
+      "ipa": "/ˈbɛnθɪk/",
+      "senses": [
+        {
+          "gloss": "Relating to or inhabiting the ecological region at the lowest floor of a sea or lake.",
+          "example": "Deep-sea submersibles surveyed benthic communities clustered around thermal vents.",
+          "parent_gloss": null,
+          "tags": [
+            "ecology"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "albedo",
+      "pos": "noun",
+      "prevalence_z": -0.34,
+      "zipf": 3.02,
+      "ipa": "/ælˈbiːdoʊ/",
+      "senses": [
+        {
+          "gloss": "The proportion of incident light or radiation reflected by a planetary surface.",
+          "example": "Fresh snow has a far higher albedo than dark ocean water.",
+          "parent_gloss": null,
+          "tags": [
+            "physics",
+            "astronomy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "crepuscular",
+      "pos": "adj",
+      "prevalence_z": -0.46,
+      "zipf": 2.66,
+      "ipa": "/kɹɪˈpʌskjʊlər/",
+      "senses": [
+        {
+          "gloss": "Resembling or relating to twilight; active primarily at dawn and dusk.",
+          "example": "Deer are largely crepuscular, grazing along forest edges at first and last light.",
+          "parent_gloss": null,
+          "tags": [
+            "zoology"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "petrichor",
+      "pos": "noun",
+      "prevalence_z": -0.18,
+      "zipf": 2.82,
+      "ipa": "/ˈpɛtɹɪkɔːɹ/",
+      "senses": [
+        {
+          "gloss": "The earthy, pleasant scent produced when rain falls on warm, dry soil.",
+          "example": "A sudden gust carried the unmistakable petrichor of an approaching summer storm.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "liminal",
+      "pos": "adj",
+      "prevalence_z": -0.14,
+      "zipf": 3.34,
+      "ipa": "/ˈlɪmɪnəl/",
+      "senses": [
+        {
+          "gloss": "Occupying a threshold or transitional position between two states or stages.",
+          "example": "Airports at three in the morning have an eerie, liminal atmosphere.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature",
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "palimpsest",
+      "pos": "noun",
+      "prevalence_z": -0.3,
+      "zipf": 2.88,
+      "ipa": "/ˈpælɪmpsɛst/",
+      "senses": [
+        {
+          "gloss": "A parchment or manuscript whose original writing was scraped away for reuse, leaving faint traces beneath.",
+          "example": "Multispectral imaging revealed an erased treatise of Archimedes beneath the medieval palimpsest.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Something bearing visible layers of earlier history or alterations.",
+          "example": "The old quarter is an architectural palimpsest of Roman arches and steel storefronts.",
+          "parent_gloss": "A parchment or manuscript whose original writing was scraped away for reuse, leaving faint traces beneath.",
+          "tags": [
+            "figurative"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "halcyon",
+      "pos": "adj",
+      "prevalence_z": -0.16,
+      "zipf": 3.14,
+      "ipa": "/ˈhælsiən/",
+      "senses": [
+        {
+          "gloss": "Denoting a bygone period of time remembered as idyllically peaceful and prosperous.",
+          "example": "Veteran printers looked back fondly on the halcyon days of hot-metal typesetting.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "numinous",
+      "pos": "adj",
+      "prevalence_z": -0.5,
+      "zipf": 2.64,
+      "ipa": "/ˈnjuːmɪnəs/",
+      "senses": [
+        {
+          "gloss": "Having a strong spiritual or awe-inspiring quality; evoking the presence of the transcendent.",
+          "example": "Standing beneath the vaulted cedar canopy produced a hush almost numinous in its calm.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy",
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "lachrymose",
+      "pos": "adj",
+      "prevalence_z": -0.54,
+      "zipf": 2.48,
+      "ipa": "/ˈlækɹɪmoʊs/",
+      "senses": [
+        {
+          "gloss": "Tearful, mournful, or inclined to induce weeping.",
+          "example": "The biographer avoided lachrymose sentimentality in favor of dry understatement.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "insouciant",
+      "pos": "adj",
+      "prevalence_z": -0.38,
+      "zipf": 2.66,
+      "ipa": "/ɪnˈsuːsiənt/",
+      "senses": [
+        {
+          "gloss": "Showing a casual lack of concern; breezily indifferent and carefree.",
+          "example": "With an insouciant shrug, he stepped onto the ferry just as the gangplank lifted.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "persiflage",
+      "pos": "noun",
+      "prevalence_z": -0.84,
+      "zipf": 1.96,
+      "ipa": "/ˈpɜːɹsɪflɑːʒ/",
+      "senses": [
+        {
+          "gloss": "Light, gently mocking banter or frivolous teasing conversation.",
+          "example": "Beneath their salon persiflage lay a genuine disagreement about the treaty.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "rodomontade",
+      "pos": "noun",
+      "prevalence_z": -0.86,
+      "zipf": 1.82,
+      "ipa": "/ˌɹɒdəmɒnˈteɪd/",
+      "senses": [
+        {
+          "gloss": "Boastful, extravagant, or inflated talk; bluster.",
+          "example": "Voters grew weary of campaign rodomontade unsupported by a single budget figure.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "tergiversate",
+      "pos": "verb",
+      "prevalence_z": -0.82,
+      "zipf": 1.92,
+      "ipa": "/ˈtɜːɹdʒɪvəɹseɪt/",
+      "senses": [
+        {
+          "gloss": "To make conflicting or evasive statements; to desert a cause or shift sides.",
+          "example": "Pressed for a clear vote, the committee chair continued to tergiversate.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "censure",
+      "pos": "noun",
+      "prevalence_z": 0.98,
+      "zipf": 3.72,
+      "ipa": "/ˈsɛnʃər/",
+      "senses": [
+        {
+          "gloss": "Strong formal disapproval or official reprimand.",
+          "example": "The ethics board issued a public censure following the disclosure failure.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "tenuous",
+      "pos": "adj",
+      "prevalence_z": 1.02,
+      "zipf": 3.9,
+      "ipa": "/ˈtɛnjuəs/",
+      "senses": [
+        {
+          "gloss": "Very weak, slight, or insubstantial.",
+          "example": "Only a tenuous link connected the two manuscripts.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "spurious",
+      "pos": "adj",
+      "prevalence_z": 0.78,
+      "zipf": 3.68,
+      "ipa": "/ˈspjʊəɹiəs/",
+      "senses": [
+        {
+          "gloss": "Not being what it purports to be; false, flawed, or statistically coincidental.",
+          "example": "Adjusting for population size eliminated the spurious correlation.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science",
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "cogent",
+      "pos": "adj",
+      "prevalence_z": 0.62,
+      "zipf": 3.4,
+      "ipa": "/ˈkoʊdʒənt/",
+      "senses": [
+        {
+          "gloss": "Clear, logical, and compellingly convincing.",
+          "example": "The dissent offered a cogent critique of the majority's statutory reading.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy",
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "salient",
+      "pos": "adj",
+      "prevalence_z": 0.88,
+      "zipf": 3.92,
+      "ipa": "/ˈseɪliənt/",
+      "senses": [
+        {
+          "gloss": "Most noticeable, prominent, or important.",
+          "example": "The summary highlighted the three most salient risks in the audit.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "pithy",
+      "pos": "adj",
+      "prevalence_z": 0.76,
+      "zipf": 3.46,
+      "ipa": "/ˈpɪθi/",
+      "senses": [
+        {
+          "gloss": "Concise and forcefully expressive.",
+          "example": "Her pithy opening sentence captured the entire debate in nine words.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "trite",
+      "pos": "adj",
+      "prevalence_z": 1.0,
+      "zipf": 3.62,
+      "ipa": "/tɹaɪt/",
+      "senses": [
+        {
+          "gloss": "Overused and consequently lacking freshness or originality.",
+          "example": "A fresh plot twist redeemed what might otherwise have been a trite premise.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "banal",
+      "pos": "adj",
+      "prevalence_z": 0.94,
+      "zipf": 3.68,
+      "ipa": "/bəˈnɑːl/",
+      "senses": [
+        {
+          "gloss": "So lacking in originality as to be obvious and dull.",
+          "example": "The keynote offered banal slogans instead of concrete engineering milestones.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "prosaic",
+      "pos": "adj",
+      "prevalence_z": 0.6,
+      "zipf": 3.34,
+      "ipa": "/pɹəˈzeɪɪk/",
+      "senses": [
+        {
+          "gloss": "Commonplace, matter-of-fact, and lacking poetic imagination.",
+          "example": "The actual cause of the flicker was far more prosaic: a loose brass screw.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "didactic",
+      "pos": "adj",
+      "prevalence_z": 0.46,
+      "zipf": 3.38,
+      "ipa": "/daɪˈdæktɪk/",
+      "senses": [
+        {
+          "gloss": "Intended to teach or instruct, often with an overly moralizing tone.",
+          "example": "Readers preferred the subtle fable to his heavier didactic tracts.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature",
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "pedantic",
+      "pos": "adj",
+      "prevalence_z": 0.86,
+      "zipf": 3.66,
+      "ipa": "/pɪˈdæntɪk/",
+      "senses": [
+        {
+          "gloss": "Excessively concerned with minor rules, formalisms, or petty displays of book learning.",
+          "example": "Correcting casual speech over split infinitives can sound pedantic.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "acrimony",
+      "pos": "noun",
+      "prevalence_z": 0.7,
+      "zipf": 3.44,
+      "ipa": "/ˈækɹɪmoʊni/",
+      "senses": [
+        {
+          "gloss": "Bitterness, sharpness, or ill feeling in speech or dispute.",
+          "example": "The merger talks concluded without the acrimony observers had feared.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "chicanery",
+      "pos": "noun",
+      "prevalence_z": 0.42,
+      "zipf": 3.16,
+      "ipa": "/ʃɪˈkeɪnəɹi/",
+      "senses": [
+        {
+          "gloss": "The use of trickery or sophistry to achieve a political, financial, or legal purpose.",
+          "example": "Investigators uncovered years of accounting chicanery behind the shell companies.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "panacea",
+      "pos": "noun",
+      "prevalence_z": 0.82,
+      "zipf": 3.54,
+      "ipa": "/ˌpænəˈsiːə/",
+      "senses": [
+        {
+          "gloss": "A supposed universal remedy or cure-all for every difficulty or disease.",
+          "example": "No single software metric is a panacea for complex organizational debt.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "apathy",
+      "pos": "noun",
+      "prevalence_z": 1.5,
+      "zipf": 4.3,
+      "ipa": "/ˈæpəθi/",
+      "senses": [
+        {
+          "gloss": "Lack of interest, enthusiasm, or emotional concern.",
+          "example": "Low turnout reflected widespread voter apathy rather than endorsement of the incumbent.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "zealous",
+      "pos": "adj",
+      "prevalence_z": 1.2,
+      "zipf": 3.92,
+      "ipa": "/ˈzɛləs/",
+      "senses": [
+        {
+          "gloss": "Having or showing fervent energy and passionate devotion to a cause.",
+          "example": "A zealous preservation group cataloged every limestone lintel in the district.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "fervent",
+      "pos": "adj",
+      "prevalence_z": 1.1,
+      "zipf": 3.8,
+      "ipa": "/ˈfɜːɹvənt/",
+      "senses": [
+        {
+          "gloss": "Having or displaying passionate intensity and warmth of feeling.",
+          "example": "She remained a fervent advocate of open-access scientific publishing.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "cajole",
+      "pos": "verb",
+      "prevalence_z": 0.78,
+      "zipf": 3.32,
+      "ipa": "/kəˈdʒoʊl/",
+      "senses": [
+        {
+          "gloss": "To persuade someone to do something through sustained coaxing or gentle flattery.",
+          "example": "He managed to cajole the reluctant pianist into playing one last encore.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "harangue",
+      "pos": "verb",
+      "prevalence_z": 0.52,
+      "zipf": 3.18,
+      "ipa": "/həˈɹæŋ/",
+      "senses": [
+        {
+          "gloss": "To lecture someone at length in an aggressive, critical, or bombastic manner.",
+          "example": "The coach resisted the urge to harangue the squad after a narrow loss.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "exculpate",
+      "pos": "verb",
+      "prevalence_z": -0.02,
+      "zipf": 2.66,
+      "ipa": "/ˈɛkskʌlpeɪt/",
+      "senses": [
+        {
+          "gloss": "To show or declare that someone is not guilty of wrongdoing; to clear of blame.",
+          "example": "Time-stamped dispatch logs helped exculpate the engineer of negligence.",
+          "parent_gloss": null,
+          "tags": [
+            "law",
+            "formal"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "inculcate",
+      "pos": "verb",
+      "prevalence_z": -0.06,
+      "zipf": 2.76,
+      "ipa": "/ɪnˈkʌlkeɪt/",
+      "senses": [
+        {
+          "gloss": "To instill an idea, habit, or attitude through persistent instruction.",
+          "example": "Apprenticeships were designed to inculcate patience alongside technical skill.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "dissemble",
+      "pos": "verb",
+      "prevalence_z": 0.08,
+      "zipf": 2.84,
+      "ipa": "/dɪˈsɛmbəl/",
+      "senses": [
+        {
+          "gloss": "To conceal one's true motives, feelings, or beliefs behind a false appearance.",
+          "example": "Too candid to dissemble, she admitted immediately that the prototype had failed.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "gainsay",
+      "pos": "verb",
+      "prevalence_z": -0.24,
+      "zipf": 2.56,
+      "ipa": "/ɡeɪnˈseɪ/",
+      "senses": [
+        {
+          "gloss": "To deny, contradict, or dispute a statement or fact.",
+          "example": "Few historians would gainsay the significance of the maritime charts.",
+          "parent_gloss": null,
+          "tags": [
+            "formal"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": [
+        "gainsaid",
+        "gainsaying",
+        "gainsays"
+      ]
+    },
+    {
+      "lemma": "abjure",
+      "pos": "verb",
+      "prevalence_z": -0.28,
+      "zipf": 2.54,
+      "ipa": "/æbˈdʒʊəɹ/",
+      "senses": [
+        {
+          "gloss": "To solemnly renounce a belief, claim, or practice.",
+          "example": "The charter required signatories to abjure private tolls along the canal.",
+          "parent_gloss": null,
+          "tags": [
+            "formal",
+            "law"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "reify",
+      "pos": "verb",
+      "prevalence_z": -0.1,
+      "zipf": 2.96,
+      "ipa": "/ˈɹiːɪfaɪ/",
+      "senses": [
+        {
+          "gloss": "To treat an abstract concept as if it were a concrete, tangible object.",
+          "example": "Philosophers caution against reifying statistical averages into physical entities.",
+          "parent_gloss": null,
+          "tags": [
+            "philosophy"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "attenuate",
+      "pos": "verb",
+      "prevalence_z": 0.38,
+      "zipf": 3.36,
+      "ipa": "/əˈtɛnjueɪt/",
+      "senses": [
+        {
+          "gloss": "To reduce the force, intensity, effect, or value of something.",
+          "example": "Thick masonry walls attenuate high-frequency radio signals sharply.",
+          "parent_gloss": null,
+          "tags": [
+            "physics",
+            "medicine"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science",
+        "medicine"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "corroborate",
+      "pos": "verb",
+      "prevalence_z": 1.15,
+      "zipf": 4.04,
+      "ipa": "/kəˈɹɒbəɹeɪt/",
+      "senses": [
+        {
+          "gloss": "To confirm or give independent support to a statement, theory, or finding.",
+          "example": "Ice-core samples corroborate the tree-ring evidence of a cold sixteenth century.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "law",
+        "science"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "extrapolate",
+      "pos": "verb",
+      "prevalence_z": 1.08,
+      "zipf": 3.96,
+      "ipa": "/ɪkˈstɹæpəleɪt/",
+      "senses": [
+        {
+          "gloss": "To extend a known trend or data range to estimate unknown values beyond it.",
+          "example": "Analysts hesitated to extrapolate annual demand from a single holiday weekend.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "science",
+        "computing"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "conflate",
+      "pos": "verb",
+      "prevalence_z": 0.9,
+      "zipf": 3.98,
+      "ipa": "/kənˈfleɪt/",
+      "senses": [
+        {
+          "gloss": "To combine two distinct concepts, texts, or sets of facts into one, often erroneously.",
+          "example": "The article conflated correlation with direct causal proof.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "superfluous",
+      "pos": "adj",
+      "prevalence_z": 1.16,
+      "zipf": 3.86,
+      "ipa": "/suːˈpɜːɹfluəs/",
+      "senses": [
+        {
+          "gloss": "Unnecessary, especially through being more than enough.",
+          "example": "Refactoring stripped out three hundred lines of superfluous boilerplate.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "redolent",
+      "pos": "adj",
+      "prevalence_z": 0.2,
+      "zipf": 2.98,
+      "ipa": "/ˈɹɛdələnt/",
+      "senses": [
+        {
+          "gloss": "Strongly reminiscent or suggestive of something.",
+          "example": "The cedar-paneled reading room was redolent of an earlier century.",
+          "parent_gloss": null,
+          "tags": []
+        },
+        {
+          "gloss": "Fragrant or smelling strongly of a particular aroma.",
+          "example": "Air inside the bakery was redolent of cardamom and warm rye.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "verisimilitude",
+      "pos": "noun",
+      "prevalence_z": 0.14,
+      "zipf": 2.94,
+      "ipa": "/ˌvɛɹɪsɪˈmɪlɪtjuːd/",
+      "senses": [
+        {
+          "gloss": "The appearance of being true, real, or lifelike in fiction or art.",
+          "example": "Period maps and authentic maritime slang lent the novel remarkable verisimilitude.",
+          "parent_gloss": null,
+          "tags": [
+            "literature"
+          ]
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "literature"
+      ],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "schadenfreude",
+      "pos": "noun",
+      "prevalence_z": 0.68,
+      "zipf": 3.44,
+      "ipa": "/ˈʃɑːdənfɹɔɪdə/",
+      "senses": [
+        {
+          "gloss": "Pleasure derived by someone from another person's misfortune.",
+          "example": "Rival studios watched the overhyped launch stumble with barely disguised schadenfreude.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [],
+      "extra_inflections": []
+    },
+    {
+      "lemma": "zeitgeist",
+      "pos": "noun",
+      "prevalence_z": 0.96,
+      "zipf": 3.78,
+      "ipa": "/ˈzaɪtɡaɪst/",
+      "senses": [
+        {
+          "gloss": "The defining intellectual, moral, and cultural climate of a particular era.",
+          "example": "Minimalist architecture captured the postwar zeitgeist of functional optimism.",
+          "parent_gloss": null,
+          "tags": []
+        }
+      ],
+      "etymology_num": 1,
+      "cluster_idx": 1,
+      "unlock_after_card_id": null,
+      "topics": [
+        "philosophy",
+        "literature"
+      ],
+      "extra_inflections": []
+    }
+  ],
+  "neighbor_pairs": [
+    [
+      "ephemeral#adj#e1#c1",
+      "evanescent#adj#e1#c1",
+      0.89,
+      true
+    ],
+    [
+      "ephemeral#adj#e1#c1",
+      "fugacious#adj#e1#c1",
+      0.84,
+      true
+    ],
+    [
+      "evanescent#adj#e1#c1",
+      "fugacious#adj#e1#c1",
+      0.86,
+      true
+    ],
+    [
+      "laconic#adj#e1#c1",
+      "pithy#adj#e1#c1",
+      0.82,
+      true
+    ],
+    [
+      "laconic#adj#e1#c1",
+      "tacit#adj#e1#c1",
+      0.74,
+      false
+    ],
+    [
+      "laconic#adj#e1#c1",
+      "reticent#adj#e1#c1",
+      0.77,
+      false
+    ],
+    [
+      "tacit#adj#e1#c1",
+      "reticent#adj#e1#c1",
+      0.73,
+      false
+    ],
+    [
+      "garrulous#adj#e1#c1",
+      "loquacious#adj#e1#c1",
+      0.92,
+      true
+    ],
+    [
+      "perspicacious#adj#e1#c1",
+      "sagacious#adj#e1#c1",
+      0.87,
+      true
+    ],
+    [
+      "obsequious#adj#e1#c1",
+      "sycophant#noun#e1#c1",
+      0.83,
+      false
+    ],
+    [
+      "parsimonious#adj#e1#c1",
+      "penurious#adj#e1#c1",
+      0.85,
+      true
+    ],
+    [
+      "parsimonious#adj#e1#c1",
+      "frugal#adj#e1#c1",
+      0.81,
+      true
+    ],
+    [
+      "penurious#adj#e1#c1",
+      "frugal#adj#e1#c1",
+      0.72,
+      false
+    ],
+    [
+      "recalcitrant#adj#e1#c1",
+      "intransigent#adj#e1#c1",
+      0.86,
+      true
+    ],
+    [
+      "recalcitrant#adj#e1#c1",
+      "obdurate#adj#e1#c1",
+      0.84,
+      true
+    ],
+    [
+      "recalcitrant#adj#e1#c1",
+      "contumacious#adj#e1#c1",
+      0.88,
+      true
+    ],
+    [
+      "intransigent#adj#e1#c1",
+      "obdurate#adj#e1#c1",
+      0.87,
+      true
+    ],
+    [
+      "obdurate#adj#e1#c1",
+      "contumacious#adj#e1#c1",
+      0.8,
+      false
+    ],
+    [
+      "capricious#adj#e1#c1",
+      "mercurial#adj#e1#c1",
+      0.85,
+      true
+    ],
+    [
+      "torpor#noun#e1#c1",
+      "lassitude#noun#e1#c1",
+      0.86,
+      true
+    ],
+    [
+      "torpor#noun#e1#c1",
+      "apathy#noun#e1#c1",
+      0.74,
+      false
+    ],
+    [
+      "assuage#verb#e1#c1",
+      "mollify#verb#e1#c1",
+      0.87,
+      true
+    ],
+    [
+      "assuage#verb#e1#c1",
+      "placate#verb#e1#c1",
+      0.85,
+      true
+    ],
+    [
+      "mollify#verb#e1#c1",
+      "placate#verb#e1#c1",
+      0.91,
+      true
+    ],
+    [
+      "assuage#verb#e1#c1",
+      "ameliorate#verb#e1#c1",
+      0.78,
+      false
+    ],
+    [
+      "obfuscate#verb#e1#c1",
+      "equivocate#verb#e1#c1",
+      0.79,
+      false
+    ],
+    [
+      "equivocate#verb#e1#c1",
+      "prevaricate#verb#e1#c1",
+      0.88,
+      true
+    ],
+    [
+      "prevaricate#verb#e1#c1",
+      "tergiversate#verb#e1#c1",
+      0.83,
+      true
+    ],
+    [
+      "prevaricate#verb#e1#c1",
+      "dissemble#verb#e1#c1",
+      0.82,
+      true
+    ],
+    [
+      "esoteric#adj#e1#c1",
+      "recondite#adj#e1#c1",
+      0.89,
+      true
+    ],
+    [
+      "esoteric#adj#e1#c1",
+      "abstruse#adj#e1#c1",
+      0.85,
+      true
+    ],
+    [
+      "recondite#adj#e1#c1",
+      "abstruse#adj#e1#c1",
+      0.9,
+      true
+    ],
+    [
+      "pellucid#adj#e1#c1",
+      "limpid#adj#e1#c1",
+      0.91,
+      true
+    ],
+    [
+      "pellucid#adj#e1#c1",
+      "lucid#adj#e1#c1",
+      0.84,
+      true
+    ],
+    [
+      "limpid#adj#e1#c1",
+      "lucid#adj#e1#c1",
+      0.81,
+      false
+    ],
+    [
+      "inchoate#adj#e1#c1",
+      "nascent#adj#e1#c1",
+      0.83,
+      true
+    ],
+    [
+      "putative#adj#e1#c1",
+      "ostensible#adj#e1#c1",
+      0.78,
+      false
+    ],
+    [
+      "fastidious#adj#e1#c1",
+      "scrupulous#adj#e1#c1",
+      0.84,
+      true
+    ],
+    [
+      "perfunctory#adj#e1#c1",
+      "desultory#adj#e1#c1",
+      0.76,
+      false
+    ],
+    [
+      "mendacious#adj#e1#c1",
+      "spurious#adj#e1#c1",
+      0.75,
+      false
+    ],
+    [
+      "veracity#noun#e1#c1",
+      "probity#noun#e1#c1",
+      0.8,
+      false
+    ],
+    [
+      "trite#adj#e1#c1",
+      "banal#adj#e1#c1",
+      0.9,
+      true
+    ],
+    [
+      "banal#adj#e1#c1",
+      "prosaic#adj#e1#c1",
+      0.82,
+      true
+    ],
+    [
+      "banal#adj#e1#c1",
+      "jejune#adj#e1#c1",
+      0.77,
+      false
+    ],
+    [
+      "zealous#adj#e1#c1",
+      "fervent#adj#e1#c1",
+      0.86,
+      true
+    ],
+    [
+      "placid#adj#e1#c1",
+      "phlegmatic#adj#e1#c1",
+      0.75,
+      false
+    ],
+    [
+      "metaphor#noun#e1#c1",
+      "allegory#noun#e1#c1",
+      0.78,
+      false
+    ],
+    [
+      "metaphor#noun#e1#c1",
+      "synecdoche#noun#e1#c1",
+      0.76,
+      false
+    ],
+    [
+      "irony#noun#e1#c1",
+      "satire#noun#e1#c1",
+      0.79,
+      false
+    ],
+    [
+      "diagnosis#noun#e1#c1",
+      "prognosis#noun#e1#c1",
+      0.78,
+      false
+    ],
+    [
+      "vituperative#adj#e1#c1",
+      "acrimony#noun#e1#c1",
+      0.79,
+      false
+    ],
+    [
+      "rodomontade#noun#e1#c1",
+      "harangue#verb#e1#c1",
+      0.73,
+      false
+    ],
+    [
+      "brook#noun#e1#c1",
+      "river#noun#e1#c1",
+      0.8,
+      false
+    ]
+  ],
+  "pseudowords": [
+    [
+      "blinter",
+      "winter",
+      2.3
+    ],
+    [
+      "tramble",
+      "bridge",
+      2.22
+    ],
+    [
+      "flendon",
+      "garden",
+      2.15
+    ],
+    [
+      "mardow",
+      "shadow",
+      2.08
+    ],
+    [
+      "sarnel",
+      "market",
+      2.0
+    ],
+    [
+      "plondow",
+      "window",
+      1.92
+    ],
+    [
+      "crantol",
+      "pattern",
+      1.85
+    ],
+    [
+      "strellic",
+      "chronic",
+      1.72
+    ],
+    [
+      "prandic",
+      "candid",
+      1.64
+    ],
+    [
+      "dralpine",
+      "balance",
+      1.56
+    ],
+    [
+      "morspate",
+      "statute",
+      1.48
+    ],
+    [
+      "glimpert",
+      "verdict",
+      1.4
+    ],
+    [
+      "frendice",
+      "nuance",
+      1.32
+    ],
+    [
+      "claspory",
+      "memory",
+      1.24
+    ],
+    [
+      "brundage",
+      "assuage",
+      1.14
+    ],
+    [
+      "trelucent",
+      "reticent",
+      1.06
+    ],
+    [
+      "vernicous",
+      "arduous",
+      0.98
+    ],
+    [
+      "calpridge",
+      "precedent",
+      0.9
+    ],
+    [
+      "prentive",
+      "salient",
+      0.82
+    ],
+    [
+      "scoldran",
+      "catalyst",
+      0.74
+    ],
+    [
+      "thralic",
+      "laconic",
+      0.66
+    ],
+    [
+      "fremulous",
+      "garrulous",
+      0.56
+    ],
+    [
+      "plovish",
+      "obdurate",
+      0.48
+    ],
+    [
+      "stravicate",
+      "prevaricate",
+      0.4
+    ],
+    [
+      "drosquent",
+      "loquacious",
+      0.32
+    ],
+    [
+      "mendalory",
+      "desultory",
+      0.24
+    ],
+    [
+      "pelstrid",
+      "pellucid",
+      0.16
+    ],
+    [
+      "corplative",
+      "putative",
+      0.08
+    ],
+    [
+      "crespitude",
+      "lassitude",
+      0.02
+    ],
+    [
+      "galpicious",
+      "capricious",
+      -0.05
+    ],
+    [
+      "trosciate",
+      "attenuate",
+      -0.12
+    ],
+    [
+      "sprenuous",
+      "penurious",
+      -0.18
+    ],
+    [
+      "halvory",
+      "apocryphal",
+      -0.24
+    ],
+    [
+      "plimest",
+      "palimpsest",
+      -0.3
+    ],
+    [
+      "nerculent",
+      "redolent",
+      -0.36
+    ],
+    [
+      "frondacious",
+      "mendacious",
+      -0.42
+    ],
+    [
+      "susrulent",
+      "susurrus",
+      -0.48
+    ],
+    [
+      "propinquent",
+      "propinquity",
+      -0.54
+    ],
+    [
+      "estropel",
+      "estoppel",
+      -0.6
+    ],
+    [
+      "iatrolith",
+      "iatrogenic",
+      -0.66
+    ],
+    [
+      "nosopectic",
+      "nosocomial",
+      -0.72
+    ],
+    [
+      "contumelic",
+      "contumacious",
+      -0.78
+    ],
+    [
+      "pleiotrism",
+      "pleiotropy",
+      -0.82
+    ],
+    [
+      "borborynt",
+      "borborygmus",
+      -0.86
+    ],
+    [
+      "tergivent",
+      "tergiversate",
+      -0.9
+    ],
+    [
+      "rodomastic",
+      "rodomontade",
+      -0.92
+    ]
+  ]
+}

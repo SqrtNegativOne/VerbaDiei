@@ -93,6 +93,11 @@ CREATE TABLE IF NOT EXISTS pseudowords (
 );
 
 CREATE INDEX IF NOT EXISTS idx_pseudowords_prevalence_z ON pseudowords(prevalence_z);
+
+CREATE TABLE IF NOT EXISTS catalog_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -342,6 +347,7 @@ class CatalogDB:
         self._lock = threading.RLock()
         self._column_cache: dict[tuple[str, str], bool] = {}
         self._primary_cards_cache: tuple[CardRecord, ...] | None = None
+        self._multi_pos_lemmas_cache: frozenset[str] | None = None
         self._tech_domain_counts_cache: dict[str, int] | None = None
         self._tech_domain_counts_checked: bool = False
         if read_only:
@@ -456,6 +462,50 @@ class CatalogDB:
             with self._lock:
                 self._primary_cards_cache = tuple(cards)
         return cards
+
+    def get_multi_pos_lemmas(self) -> frozenset[str]:
+        """Return lemmas that have >1 distinct part-of-speech among primary cards."""
+        if self.read_only and self._multi_pos_lemmas_cache is not None:
+            return self._multi_pos_lemmas_cache
+        with self._lock:
+            if self.read_only and self._multi_pos_lemmas_cache is not None:
+                return self._multi_pos_lemmas_cache
+            rows = self.conn.execute(
+                """
+                SELECT lemma
+                FROM cards
+                WHERE +unlock_after_card_id IS NULL
+                GROUP BY lemma
+                HAVING COUNT(DISTINCT pos) > 1
+                """
+            ).fetchall()
+            result = frozenset(str(r["lemma"]) for r in rows)
+            if self.read_only:
+                self._multi_pos_lemmas_cache = result
+            return result
+
+    def get_meta(self, key: str, default: str | None = None) -> str | None:
+        """Read a metadata value from ``catalog_meta`` (backward-compatible if table absent)."""
+        with self._lock:
+            try:
+                row = self.conn.execute(
+                    "SELECT value FROM catalog_meta WHERE key = ?",
+                    (key,),
+                ).fetchone()
+            except sqlite3.OperationalError:
+                return default
+            return str(row["value"]) if row else default
+
+    def get_all_meta(self) -> dict[str, str]:
+        """Return all key-value pairs from ``catalog_meta`` (or empty dict on legacy DBs)."""
+        with self._lock:
+            try:
+                rows = self.conn.execute(
+                    "SELECT key, value FROM catalog_meta ORDER BY key ASC"
+                ).fetchall()
+            except sqlite3.OperationalError:
+                return {}
+            return {str(r["key"]): str(r["value"]) for r in rows}
 
     def get_primary_technical_domain_counts(self) -> dict[str, int] | None:
         """Fast SQL aggregation of primary technical card counts by canonical domain.

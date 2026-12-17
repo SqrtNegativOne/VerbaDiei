@@ -2,7 +2,7 @@
 
 > **Scope:** A technical monograph bridging the mathematical models (psychometrics, information theory, spaced repetition, lexical semantics) and their exact implementations across the VerbaDiei codebase.
 >
-> **Empirical Catalog Baseline (Pipeline v2):** Built on an NVIDIA GeForce RTX 4050 Laptop GPU from Ghent English Word Prevalence norms (Brysbaert et al., 2019), Brysbaert et al. (2025) 417k GPT-4o familiarity + Multilex norms, Brysbaert et al. (2021) L2 norms, SUBTLEX-US `Lg10CD`, Brysbaert Concreteness 40k, Open English WordNet (`oewn:2024`), ECP human-tested nonwords (`osf.io/rpx87`), and Kaikki English Wiktionary: **81,070 distinct lemmas** (`55,332` human Ghent + `25,738` XGBoost-calibrated Kaikki-only, 5-fold CV $R^2 = 0.8471$, Spearman $\rho = 0.9245$, $\text{MAE} = 0.2818$), **125,887 cards** (`31,753` imputed, `19,982` technical across 12 domains), **246,884 senses**, **1,369,927 neighbor edges** (`BAAI/bge-base-en-v1.5` + Wiktionary + OEWN synsets), **200,327 inflections**, **157,359 card-topic tags**, and **700 ECP human-tested pseudowords**.
+> **Empirical Catalog Baseline (Pipeline v3):** Built on an NVIDIA GeForce RTX 4050 Laptop GPU from Ghent English Word Prevalence norms (Brysbaert et al., 2019), Brysbaert et al. (2025) 417k GPT-4o familiarity + Multilex norms, Brysbaert et al. (2021) L2 norms, SUBTLEX-US-POS (`Cdlow`, `FREQlow`, CLAWS PoS breakdown), Brysbaert Concreteness 40k, Open English WordNet (`oewn:2024`), ECP human-tested nonwords (`osf.io/rpx87`), and Kaikki English Wiktionary: **64,154 distinct lemmas** (`53,302` human Ghent + `10,852` XGBoost-calibrated Kaikki-only, 5-fold CV $R^2 = 0.8319$, Spearman $\rho = 0.9178$, $\text{MAE} = 0.2817$; `1,971` Ghent non-words gated via `GPT_Fam`, `3,575` proper-noun shadow extras dropped), **147,524 cards** (`15,300` imputed, `37,671` opt-in across 15 domains including `7,413` archaic/obsolete, `3,088` dated/historical, `12,527` slang/informal, `843` inherited technical derivatives, and `500` OEWN structural domain cards), **212,468 senses** (`130,599` examples including `7,026` modern OEWN fallbacks), **1,573,694 neighbor edges** (`BAAI/bge-base-en-v1.5` + Wiktionary + OEWN synsets), **173,199 inflections**, **140,722 card-topic tags**, and **700 ECP human-tested pseudowords**.
 
 ---
 
@@ -12,25 +12,25 @@ VerbaDiei separates **heavy offline lexical construction** from **deterministic,
 
 ```mermaid
 flowchart LR
-    subgraph Offline["Stage 1: Offline Catalog Pipeline v2 (GPU/CPU)"]
-        G["Ghent 2019 Prevalence<br/>+ L2 Norms + SUBTLEX-US<br/>+ Concreteness 40k"]
+    subgraph Offline["Stage 1: Offline Catalog Pipeline v3 (GPU/CPU)"]
+        G["Ghent 2019 Prevalence<br/>+ L2 Norms + SUBTLEX-US-POS<br/>+ Concreteness 40k"]
         B25["Brysbaert 2025 417k<br/>(GPT-4o Fam + Multilex)"]
-        K["Kaikki English Wiktionary<br/>+ OEWN 2024"]
-        E["3-Stage Sense Clustering<br/>(BAAI/bge-base-en-v1.5)"]
+        K["Modular DictionaryProviders<br/>(Kaikki / Yomitan / OEWN)"]
+        E["Prefix-Free Sense Clustering<br/>(BAAI/bge-base-en-v1.5 + scipy)"]
         CAL["XGBoost + OOF Ridge<br/>Prevalence Calibration"]
         N["Chunked Near-Synonym<br/>+ Wiktionary/OEWN Graph"]
         P["ECP Human-Tested<br/>Pseudowords"]
-        G & B25 & K --> E --> CAL --> N --> DB[("catalog.sqlite<br/>(read-only)")]
+        G & B25 & K --> E --> CAL --> N --> DB[("catalog.sqlite<br/>(read-only + catalog_meta)")]
         G & K & P --> DB
     end
 
     subgraph Runtime["Stages 2–6: Deterministic Local Engine"]
         U[("user.sqlite<br/>(append-only review_log)")]
-        IRT["Bayesian IRT Engine<br/>(General-Register Placement)"]
+        IRT["Bayesian IRT Engine<br/>(Everyday-Dispersion Placement)"]
         FSRS["FSRS-6 Log Replay<br/>(enable_fuzzing=False)"]
         STATS["Vocab Size, L1/L2 Percentiles<br/>& Session Results"]
         IMP["Book / PDF / EPUB / Topic<br/>(spaCy + lemminflect)"]
-        SCHED["StudyEngine Orchestrator<br/>(12-Domain Opt-In)"]
+        SCHED["StudyEngine Orchestrator<br/>(Expected Frontier Utility + 15 Domains)"]
         IMG["Concreteness-Gated<br/>Image Cache"]
         DB --> IRT & SCHED & IMP & IMG & STATS
         U <--> IRT & FSRS & SCHED & IMP & STATS
@@ -48,51 +48,57 @@ Both FSRS-6 memory states and Bayesian IRT posteriors are **pure functions of th
 
 ---
 
-## 2. Stage 1 — Offline Lexical Catalog Construction (Pipeline v2)
+## 2. Stage 1 — Offline Lexical Catalog Construction (Pipeline v3)
 
-**Implementation:** [`pipeline/build_catalog.py`](pipeline/build_catalog.py), [`pipeline/sources.py`](pipeline/sources.py), [`pipeline/clustering.py`](pipeline/clustering.py), [`pipeline/calibration.py`](pipeline/calibration.py), [`pipeline/config.py`](pipeline/config.py), [`backend/verbadiei/domains.py`](backend/verbadiei/domains.py).
+**Implementation:** [`pipeline/build_catalog.py`](pipeline/build_catalog.py), [`pipeline/providers/`](pipeline/providers/base.py), [`pipeline/sources.py`](pipeline/sources.py), [`pipeline/clustering.py`](pipeline/clustering.py), [`pipeline/calibration.py`](pipeline/calibration.py), [`backend/verbadiei/shared_config.py`](backend/verbadiei/shared_config.py), [`backend/verbadiei/domains.py`](backend/verbadiei/domains.py).
 
-### 2.1 Vocabulary Selection, Complementary Norms & Technical Domain Tagging
+Shared catalog/ranking tunables live in a single source of truth ([`shared_config.py`](backend/verbadiei/shared_config.py)) imported by both `backend/verbadiei/config.py` and `pipeline/config.py`, and every build stamps its schema version (`3`), config JSON, provider chain, and counts into `catalog_meta`.
+
+### 2.1 Vocabulary Selection, Complementary Norms & 15-Domain Taxonomy
 
 VerbaDiei anchors its core vocabulary on human-measured lexical prevalence from **Ghent English Word Prevalence** (Brysbaert et al., 2019; ~61,800 lemmas, ~220,000 native speakers) and left-joins four complementary open psycholinguistic datasets keyed on lowercase lemma:
 
-1. **Prevalence Cutoff:** Core human-normed lemmas require Ghent probit prevalence $z_w > z_{\min} = -1.0$ ($\ge 15.9\%$ native-speaker recognition; `60,322` raw lemmas).
+1. **Prevalence Cutoff & Non-Word Gating:** Core human-normed lemmas require Ghent probit prevalence $z_w > z_{\min} = -1.0$ ($\ge 15.9\%$ native-speaker recognition). To eliminate non-word/foreign noise that slipped into Ghent's lower tail (e.g. `se`, `fu`, `aa`), Ghent entries with $z_w < 0.0$ and Brysbaert 2025 `GPT_Fam_probs <= 1.5` are gated out at load time.
 2. **Complementary Open Datasets:**
    - **Brysbaert, Martínez & Reviriego (2025, `osf.io/c2yef`, CC BY 4.0):** `417,118` entries (`263,780` single words) with probability-weighted GPT-4o familiarity (`GPT_Fam_probs`, 1–7) and **Multilex** multi-register Zipf frequencies.
    - **Brysbaert, Keuleers & Mandera (2021, `osf.io/gakre`):** `61,851` non-native (L2) English recognition proportions (`l2_prevalence`).
-   - **SUBTLEX-US (`SUBTLEXus74286wordstextversion.txt`):** `74,286` film/TV contextual diversity scores (`Lg10CD` across 8,388 films) stored as `subtlex_cd`.
+   - **SUBTLEX-US-POS (Brysbaert, New & Keuleers, 2012, `osf.io/7wx25`):** `74,286` words with **lowercase contextual diversity (`Cdlow`)**, **`FREQlow`**, dominant POS (`Dom_PoS_SUBTLEX`), and full CLAWS POS breakdown (`All_PoS_SUBTLEX` / `All_freqs_SUBTLEX`). Lowercase $\log_{10}(\text{Cdlow} + 1)$ is stored as `subtlex_cd`.
    - **Brysbaert Concreteness Ratings (2014, CC BY 4.0):** `37,058` single-word concreteness ratings (`Conc.M` in `[1, 5]`) stored as `concreteness`.
-3. **Dispersion-Blended Damped Importance:** [`compute_importance`](pipeline/sources.py) maps `wordfreq` Zipf $f_w \in [0, 7.5]$ — optionally blended with `Multilex` Zipf and SUBTLEX `Lg10CD` contextual diversity — to a bounded utility weight in `[0.005, 1.0]` with exponent $\alpha_{\text{pipe}} = 0.7$, down-ranking bursty jargon in favor of broadly dispersed vocabulary.
-4. **12-Bucket Technical Domain Taxonomy (`domains.py`):** Wiktionary sense-level `topics` and entry-level `categories` (e.g. `en:SI derived units`, `en:Chemical compounds`) are mapped into 12 canonical buckets (`biology_medicine`, `physics_chemistry`, `mathematics`, `computing_engineering`, `earth_environment`, `law_government`, `finance_business`, `linguistics_philosophy`, `arts_music`, `military_nautical`, `sports_games`, `crafts_industry`). High-prevalence everyday words (`prevalence_z >= 1.5`) are never gated; specialized cards (`prevalence_z < 1.5`) with technical domains and low dispersion (`subtlex_cd < 1.8`, `prevalence_z < 1.0`, or all senses domain-tagged) receive `is_technical = 1`.
+3. **PoS- & Case-Aware Dispersion-Blended Importance:** [`compute_importance`](pipeline/sources.py) maps `wordfreq` Zipf $f_w \in [0, 7.5]$ — blended with `Multilex` Zipf and SUBTLEX `Cdlow` — to a bounded utility weight in `[0.005, 1.0]` with exponent $\alpha_{\text{pipe}} = 0.7$. Crucially, `SUBTLEX-US-POS` and `OEWN` prevent three classic frequency anomalies:
+   - **Proper-noun & case dominance:** Words dominated by `Name` (`name_share >= 0.60`, e.g. *Hong*, *Al*, *San*, *El*) or capitalized tokens (`freq_low / freq_all < 0.35` at `freq_all >= 10` or `< 0.05`, e.g. *Mr.*, *AC*, *SP*, *Sen.*, *Nu*, *Mu*, *Obi*), or proper-noun homographs absent from lowercase SUBTLEX, trust lowercase/non-`Name` SUBTLEX frequency instead of case-insensitive `wordfreq`/`Multilex` (with smooth `log10(low_share)` damping between `0.35` and `0.50`, and an exemption for genuine Title-Case eponyms like *Celsius* and *Machiavellian*).
+   - **POS mismatch & unclassified subtitle noise:** When a card's POS accounts for `< 5%` of a high-frequency word's SUBTLEX breakdown (e.g. `to` as a verb, `he` as an interjection, `re` as a preposition) or `Dom_PoS == "Unclassified"` (`er`, `la`), both frequency and `cd_val` are damped to that POS's actual SUBTLEX count; interjections (`pos == "intj"`) also receive reduced spoken-subtitle dispersion weight (`0.15` vs `0.35`).
+   - **Rare-word anomaly inversion:** For rare words ($z_w < 0.0$) lacking strong lowercase non-`Name` SUBTLEX support, instead of clamping inflated web-frequency outliers onto a generous ceiling above honest literary words, any excess above the natural prevalence-expected curve $f_{\text{exp}}(z) = \max(1.1,\; 2.0 + 0.70\,z_w) + 0.45$ is inverted downward (`expected - 0.35 * excess`), and words absent from both SUBTLEX and OEWN (e.g. `lumia`, `ibn`, `ema`) receive additional damping so genuine literary vocabulary floats to the top.
+4. **15-Bucket Opt-In Taxonomy (`domains.py`):** Maps Wiktionary sense `topics`, entry `categories`, and sense register tags (including localized sub-national regional tags like `india`, `yorkshire`, `scottish`, while keeping broad `us`/`uk`/`australian` general) into **12 subject domains** (`biology_medicine`, `physics_chemistry`, `mathematics`, `computing_engineering`, `earth_environment`, `law_government`, `finance_business`, `linguistics_philosophy`, `arts_music`, `military_nautical`, `sports_games`, `crafts_industry`) plus **3 register/era domains** (`dated_historical`, `archaic_obsolete`, `slang_informal` — keeping obsolete/archaic and slang cards in the catalog as opt-in categories rather than dropping them!).
+   - **Purely-Technical Domain Inheritance & OEWN Hypernym Fallback:** Cards without direct topic tags inherit domains from **purely technical** base lemmas (base lemmas where *all* primary cards are technical, e.g. `lobular` $\to$ `lobule` $\to$ `biology_medicine`) via relational glosses (`"Of or relating to <base>"`) or OEWN/Kaikki derivations when `prevalence_z < 0.7`. Untagged low-dispersion cards (`prevalence_z < 1.2`, `subtlex_cd < 1.5`) also consult Open English WordNet `domain_topic` links and specialist hypernym subtrees (`pathology`, `disease`, `bacterium`, `anatomical structure`, `chemical compound`, `mineral`) when *all* OEWN synsets for `(lemma, pos)` fall inside that domain (catching untagged medical/bio terms like `paresis` without false positives on polysemous everyday words).
+   - **Gating Rule:** Register/era cards are always `is_technical = 1` (opt-in). Everyday high-prevalence subject words (`prevalence_z >= 1.5`) are never gated; partially-tagged subject cards require `prevalence_z < 1.0`, while all-sense-tagged subject cards are gated up to `prevalence_z < 1.5`.
 
-### 2.2 Streaming Wiktionary Extraction, Capitalization & Prevalence-Aware Derivations
+### 2.2 Modular Offline Dictionary Providers, Filtering & Inline Alt-Spelling Resolution
 
-[`stream_kaikki_jsonl`](pipeline/sources.py) streams the compressed `.jsonl.gz` dump in constant memory and extracts rich lexical metadata:
-- **Language, POS & Capitalization Fix:** Retains English entries only; excludes proper nouns (`name`, `proper noun`, `propn`), non-lexical POS (`character`, `symbol`, `num`, `punct`, `abbrev`, `contraction`, affixes, phrases, proverbs), and 1-character lemmas (`len < 2`). Capitalized non-proper words (`Machiavellian`, `Celsius`, `Boolean`) are preserved with canonical casing in `display_word` while normalizing `lemma` lowercase.
-- **Inflections, Notable Forms & Alternate Spellings:** Harvests forward `forms` arrays and reverse `form_of` pointers into `inflections(form, lemma)` (`200,327` rows); stores up to 4 non-trivial comparative/superlative/irregular forms on `notable_forms_json` (e.g., `able` $\to$ `["abler", "ablest"]`); and harvests clean `alt_of` spelling variants into `alt_spellings_json` (e.g., `encyclopaedia` $\to$ `encyclopedia`) and `inflections`. Pure `form_of`-only stubs are skipped while lexicalized inflections with substantive senses (*wrought*, *shod*, *drunken*) are kept.
-- **OEWN + Prevalence-Gap Derivational Filter:** Combines **Open English WordNet (`oewn:2024`)** derivation links (`29,090` lemmas), Kaikki `etymology_templates`, and regular suffixes (`-ly`, `-ness`, `-ity`, `-er`, `-ment`, `-less`, `-ful`, `-able`, `-ible`, `-ability`, `-ibility`, `-ization`, `-isation`). A transparent derivative is dropped *only if* every sense is formulaic **and** its Ghent prevalence does not drop sharply below its base — whenever $z_{\text{base}} - z_{\text{deriv}} \ge 0.8$ and $z_{\text{deriv}} < 1.2$, the derivative is retained because empirical norms prove knowing the base does not imply knowing the derived form.
+[`pipeline/providers/`](pipeline/providers/base.py) defines a clean `DictionaryProvider` protocol with four composable implementations (`KaikkiProvider`, `OEWNProvider`, `YomitanZipProvider`, `CompositeProvider`) so users can plug in any Yomitan `.zip` dictionary (enriched with Kaikki IPA/forms/fallback via `--yomitan`) alongside the default Kaikki English Wiktionary stream. At runtime, an optional Merriam-Webster Collegiate v3 enrichment service ([`definitions.py`](backend/verbadiei/services/definitions.py), keyed via `MERRIAM_WEBSTER_API_KEY`) can supplement card backs on demand with local disk caching and silent offline fallback.
 
-### 2.3 Three-Stage Deterministic Sense Clustering
+Key extraction guarantees:
+- **Language, POS, Casing & Proper-Noun Shadow Filtering:** Retains English entries only; excludes proper nouns (`name`, `proper noun`, `propn`), non-lexical POS (`character`, `symbol`, `num`, `punct`, `abbrev`, `contraction`, affixes, phrases, proverbs), 1-character lemmas, ALL-CAPS acronyms (`SCI`, `CC`, `SET`, `FAT`), internal-caps brands/symbols (`WalK`, `DoS`, `iPhone`), and capitalized noun homographs colliding with an existing lowercase English word (`Gold`, `Blood`, `Will`, `Progress`). Tracks `proper_noun_lemmas` so non-Ghent proper-noun shadows lacking lowercase SUBTLEX evidence (e.g. *Gordon*, *Nina*, *Cody*) are never falsely admitted via case-insensitive `wordfreq`. Capitalized non-proper eponyms/demonyms (*Machiavellian*, *Celsius*, *Boolean*, *Anglo-Saxon*) keep canonical casing in `display_word`.
+- **Non-Lexical Sense Filtering & Inline Alt-Spelling Resolution:** Drops sense-level non-lexical tags (`initialism`, `abbreviation`, `acronym`, `clipping`, `ellipsis`, `contraction`, `misspelling`, `eye-dialect`, `pronunciation-spelling`, `letter`), self-redirect stubs (`Alternative form of english`), and ALL-CAPS letter-case redirects (`Alternative letter-case form of OP`, `Alternative form of LOL`). When a valid `alt_of` stub points outside the single-word catalog (including multi-word targets like `fleapit` $\to$ `flea pit`), a fast pre-filtered second pass resolves the target's actual definition inline (`parent_gloss` = redirect note, `gloss` = substantive definition) instead of shipping dead-end stubs.
+- **Scored Concise Modern Examples:** Instead of blindly picking Wiktionary's oldest-first `examples[0]`, [`_extract_example`](pipeline/providers/kaikki.py) scores every candidate on a sense—preferring editorial `type == "example"` sentences, modern publication years (`>= 1950`), concise length (`35–180` chars), and penalizing Early Modern typography (`ſ`, `þ`, pre-1850 quotes)—trimming single long multi-sentence passages to the sentence containing the lemma and falling back to clean `oewn:2024` `synset_examples` on primary senses when Wiktionary lacks a clean modern example.
+- **Inflections, Notable Forms & OEWN Prevalence-Gap Derivations:** Harvests forward `forms` arrays and reverse `form_of` pointers into `inflections(form, lemma)`, excludes regular/known inflections of Ghent lemmas (`years`, `things`, `playing`) from extra imputation, stores up to 4 notable irregular/comparative forms in `notable_forms_json`, and keeps transparent derivatives whenever $z_{\text{base}} - z_{\text{deriv}} \ge 0.8$ and $z_{\text{deriv}} < 1.2$.
 
-A central lexical UX problem in vocabulary trainers is **polysemy**: cramming 14 senses of *bank* or *run* onto one flashcard causes interference, while splitting every minor nuance into separate cards wastes review time. [`cluster_entries`](pipeline/clustering.py) solves this deterministically in three stages:
+### 2.3 Three-Stage Prefix-Free Sense Clustering
+
+A central lexical UX problem in vocabulary trainers is **polysemy**: cramming 14 senses of *bank* or *run* onto one flashcard causes interference, while splitting metonymic nuances (like *bottle* the glass container vs. the quantity held by a bottle) wastes review time. [`cluster_entries`](pipeline/clustering.py) solves this deterministically in three stages:
 
 1. **Stage 1 — Hard Structural Split (`lemma`, `pos`, `etymology_num`):**
    Entries with distinct parts of speech or distinct Wiktionary etymology indices are never merged. Homographs like *bank* (river edge, `e1`) and *bank* (financial institution, `e2`) become independent cards immediately.
 2. **Stage 2 — Free Sub-Gloss Pre-Merge (`parent_gloss`):**
    Wiktionary's hierarchical sub-senses sharing the same parent gloss are grouped atomically before embedding ([`_group_by_parent_gloss`](pipeline/clustering.py)).
-3. **Stage 3 — Single-Pass Semantic Embedding (`BAAI/bge-base-en-v1.5`) + Bounded Agglomerative Merge:**
-   Each top-level sense group is formatted as `"{lemma} ({pos}): {primary_gloss}"` and embedded once into $\mathbb{S}^{767}$ using `BAAI/bge-base-en-v1.5` (fp16 on CUDA, `batch_size=256`). Within each `(lemma, pos, etymology_num)` bucket, [`_agglomerative_merge_groups`](pipeline/clustering.py) performs greedy centroid-linkage clustering:
-   - At each iteration, find the pair $(i, j)$ ($i < j$) maximizing cosine similarity $\mathbf{u}_i^\top \mathbf{u}_j$ subject to:
-     $$\mathbf{u}_i^\top \mathbf{u}_j \ge \theta_{\text{merge}} = 0.72 \quad\text{and}\quad |C_i| + |C_j| \le M_{\max} = 4$$
-   - Fold the later cluster $C_j$ into the earlier cluster $C_i$ (preserving Wiktionary's primary-sense ordering) and re-normalize the centroid $\mathbf{u}_i \leftarrow \frac{\sum_{g \in C_i} \mathbf{v}_g}{\|\sum_{g \in C_i} \mathbf{v}_g\|_2}$.
-   - Assign card IDs `{lemma}#{pos}#e{etym}#c{k}`. Primary clusters ($k = 1$) enter the catalog unlocked (`unlock_after_card_id = NULL`); distant secondary clusters ($k > 1$) receive `unlock_after_card_id = "{lemma}#{pos}#e{etym}#c1"` so the learner masters the primary meaning before encountering distant secondary meanings.
+3. **Stage 3 — Prefix-Free Embedding (`BAAI/bge-base-en-v1.5`) + `scipy` Average-Linkage Clustering:**
+   Each top-level sense group is embedded using **only its clean gloss text** (no shared `"{lemma} ({pos}): "` prefix, which previously inflated cosine similarity between unrelated homonymous senses; very short `<4`-word glosses append their first short example sentence for disambiguation). Within each `(lemma, pos, etymology_num)` bucket, [`_agglomerative_merge_groups`](pipeline/clustering.py) runs average-linkage hierarchical clustering (`scipy.cluster.hierarchy.linkage(method="average")`, cutting at distance $1 - \theta_{\text{merge}}$ with $\theta_{\text{merge}} = 0.65$ empirically calibrated for prefix-free `bge-base-en-v1.5`, and enforcing a bounded size cap $M_{\max} = 5$ senses per card).
+   - Assigns card IDs `{lemma}#{pos}#e{etym}#c{k}`. Primary clusters ($k = 1$) enter the catalog unlocked (`unlock_after_card_id = NULL`); distant secondary clusters ($k > 1$) receive `unlock_after_card_id = "{lemma}#{pos}#e{etym}#c1"` so the learner masters the primary meaning before encountering distant secondary meanings.
 
 ### 2.4 Ghent-Calibrated Prevalence Imputation for Kaikki-Only Lemmas
 
-To extend Study mode beyond Ghent's 62k ceiling (admitting literary, modern, and "word nerd" lemmas like *sonder* or *Machiavellian*) without compromising IRT placement validity, [`pipeline/calibration.py`](pipeline/calibration.py) runs a 5-fold cross-validated **XGBoost** regressor (`XGBRegressor`, with `HistGradientBoostingRegressor` and linear Ridge fallbacks) on all `55,332` lemmas observed in both Ghent 2019 and Kaikki:
+To extend Study mode beyond Ghent's 62k ceiling (admitting literary, modern, and "word nerd" lemmas like *sonder*, *Machiavellian*, or *fentanyl*) without compromising IRT placement validity, [`pipeline/calibration.py`](pipeline/calibration.py) runs a 5-fold cross-validated **XGBoost** regressor (`XGBRegressor`, with `HistGradientBoostingRegressor` and `sklearn` `RidgeCV` fallbacks) on all lemmas observed in both Ghent 2019 and Kaikki:
 - **Features:** `GPT_Fam_probs`, `Multilex` Zipf, `wordfreq` Zipf, `subtlex_cd`, `in_subtlex`, character length, sense count, Wiktionary `translation_count`, technical-domain flag, rare/formal tag flag, `base_lemma_ghent_z`, plus a leak-free 5-fold out-of-fold **Ridge** score projected from the card's 768-dim `BAAI/bge-base-en-v1.5` embedding.
-- **Empirical Accuracy (5-fold CV, `n_train = 55,332`):** $R^2 = 0.8471$, Spearman $\rho = 0.9245$, $\text{MAE} = 0.2818$, $\text{RMSE} = 0.3716$, rare-tail $\text{MAE}(z < 0.5) = 0.3644$.
-- **Admission & Safety Guardrails:** Clean non-archaic Kaikki-only lemmas passing `GPT_Fam_probs > 2.0` & `Zipf >= 1.0` (or `Zipf >= 1.8` fallback when absent from Brysbaert 2025) are admitted with calibrated `prevalence_z` clipped to `[-1.5, +0.8]` and flagged `is_imputed = 1` so **Placement never samples them**.
+- **Admission & Safety Guardrails:** Clean non-archaic, non-inflection, non-proper-shadow Kaikki-only lemmas passing `GPT_Fam_probs > 2.0` & `Zipf >= 1.0` (or `Zipf >= 1.8` fallback when absent from Brysbaert 2025) are admitted with calibrated `prevalence_z` clipped to `[-1.5, +2.3]` (eliminating the earlier artificial `+0.8` cliff) and flagged `is_imputed = 1` so **Placement never samples them**.
 
 ### 2.5 Chunked Near-Synonym & OEWN Synset Interference Graph
 
@@ -158,7 +164,7 @@ In Bayesian active learning (BALD / maximum expected information gain), the opti
 $$I(\Theta; Y_w) = H_b\!\left(\bar{p}(d_w)\right) - \sum_{k=1}^{G} q_k\,H_b\!\left(p_k(d_w)\right)$$
 where $q_k = P(\theta_k \mid \mathcal{D})$, $p_k(d) = g + (1 - g - s)\sigma((\theta_k - d)/\tau)$, $\bar{p}(d) = \sum_k q_k p_k(d)$, and $H_b(p) = -p\ln p - (1-p)\ln(1-p)$.
 
-Naively evaluating $I(\Theta; Y_w)$ across all primary human-normed general-register cards $\times G = 200$ grid points requires $>10^7$ transcendentals per turn. Placement restricts candidates strictly to **non-imputed, non-technical** primary cards (`is_imputed = 0` and `is_technical = 0`) so domain-specific jargon (e.g., medical/physics exam terms) cannot distort general-vocabulary ability estimates. [`select_next_placement_word`](backend/verbadiei/engine/irt.py) computes the **exact global optimum** in $\sim 40\text{ ms}$ via a **6-round concavity branch-and-bound** over sorted difficulties $d_{(1)} \le \dots \le d_{(N)}$:
+Naively evaluating $I(\Theta; Y_w)$ across all primary human-normed general-register cards $\times G = 200$ grid points requires $>10^7$ transcendentals per turn. Placement restricts candidates strictly to **non-imputed, non-technical** primary cards (`is_imputed = 0` and `is_technical = 0`) and further prefers **everyday-dispersion words** (`subtlex_cd >= 0.6`, i.e. 3+ movies in SUBTLEX-US, with graceful fallback to `>= 0.3` if `< 50` candidates qualify) so single-movie specialist cameos or obscure literary coinages never distort general-vocabulary calibration. [`select_next_placement_word`](backend/verbadiei/engine/irt.py) computes the **exact global optimum** in $\sim 40\text{ ms}$ via a **6-round concavity branch-and-bound** over sorted difficulties $d_{(1)} \le \dots \le d_{(N)}$:
 
 1. **Grid support pruning:** Drop grid points with negligible mass $q_k < 10^{-12}$.
 2. **Exact interval upper bound:** For any sub-interval $[a, b]$ in difficulty space:
@@ -240,21 +246,22 @@ On each `GET /api/next-card` after placement completes, [`_next_study_card`](bac
 2. **Tier 2 — Staged Import Queue:**
    Eligible unstudied cards from active book/PDF/EPUB/domain imports (`staged_queue.status == 'queued'`) are introduced in descending `rank_score` order before general English cards.
 
-3. **Tier 3 — General English Frontier (Softmax Sampling + Per-Domain Technical Opt-In):**
+3. **Tier 3 — General English Frontier (Expected Frontier Utility + Softmax Sampling + 15-Domain Opt-In):**
    Eligible new cards comprise all unstudied primary cards (`cluster_idx = 1`) **plus** secondary sense clusters whose parent `unlock_after_card_id` has either reached FSRS `stability >= 21.0` days or `status == "placement_known"`, excluding `is_technical = 1` cards unless at least one of the card's domains is opted into via `settings.allowed_technical_domains` (Tier 1 due reviews and Tier 2 staged imports remain unfiltered).
-   Each eligible card is scored by expected learning value:
-   $$v(c) = \text{importance}(c)^{\alpha} \cdot \Big(1 - \mathbb{E}_\theta\!\big[P(\text{know} \mid c, \theta)\big]\Big), \qquad \alpha = 0.5$$
-   The top $K = 100$ candidates are converted into a softmax distribution with temperature $T = 0.25$ over normalized scores $\tilde{v}_i = v_i / \max_j v_j$:
+   Each eligible card is scored by **Expected Frontier Utility** — prioritizing words right at the learner's Zone of Proximal Development ($p_{\text{know}} \approx 0.35$) rather than letting extreme frequency-vs-familiarity outliers dominate:
+   $$p_c = \mathbb{E}_\theta\!\big[P(\text{know} \mid c, \theta)\big], \qquad \text{bell}(p_c) = \max\!\left(10^{-3},\; \exp\!\left(-\frac{(p_c - \mu_f)^2}{2\sigma_f^2}\right)\right)$$
+   $$v(c) = \text{importance}(c)^{\alpha} \cdot (1 - p_c) \cdot \text{bell}(p_c), \qquad \alpha = 0.5,\; \mu_f = 0.35,\; \sigma_f = 0.32$$
+   Vectorized via [`expected_p_know_batch`](backend/verbadiei/engine/irt.py), the top $K = 100$ candidates are converted into a softmax distribution with temperature $T = 0.25$ over normalized scores $\tilde{v}_i = v_i / \max_j v_j$:
    $$P(\text{pick } i) = \frac{\exp(\tilde{v}_i / T)}{\sum_{j=1}^{K} \exp(\tilde{v}_j / T)}$$
    This keeps introductions tightly focused on high-value frontier words while adding pleasant lexical variety and preventing deterministic monotonicity.
 
 ### 5.2 Adjacent-Card Interference & Same-Lemma Deferral
 Before finalizing any chosen card (due, staged, or general), [`_apply_neighbor_filter`](backend/verbadiei/engine/scheduler.py) checks the immediately preceding reviewed card $c_{\text{prev}}$. Any candidate sharing the same `lemma` or connected to $c_{\text{prev}}$ in the `neighbors` table (`cos >= 0.78`, Wiktionary synonym, or OEWN synset co-member) is deferred in favor of the highest-ranked non-interfering candidate (falling back gracefully only if no non-neighbor exists).
 
-### 5.3 Multi-Sense Front Presentation
-[`_build_card_front`](backend/verbadiei/engine/scheduler.py#L153) adapts the front cue as mastery deepens:
-- **Placement or first review (`reps == 0`) or single-sense cards:** bare target word.
-- **Multi-sense cards on subsequent reviews (`reps >= 1`):** rotates through Wiktionary example sentences belonging to that sense cluster via index `(reps - 1) % len(with_examples)`, highlighting the target word (including inflected stems) in context.
+### 5.3 Multi-POS & Multi-Sense Front Presentation
+[`_build_card_front`](backend/verbadiei/engine/scheduler.py) adapts the front cue minimally following Paul Nation's lexical retrieval research:
+- **Multi-POS cue (`pos_hint`):** Whenever a lemma has $>1$ distinct POS among primary catalog cards (e.g. *book* noun vs. *book* verb), the bare word front displays a subtle italic POS cue (`noun`, `verb`, `adj`, …) beneath the headword; single-POS lemmas stay completely bare.
+- **Secondary clusters (`cluster_idx > 1`) & subsequent multi-sense reviews (`reps >= 1`):** Show a Wiktionary example sentence from that sense cluster (rotating via `(reps - 1) % len(with_examples)` on reviews), highlighting the target word in context so distinct senses never collide.
 
 ### 5.4 Adaptive Daily Budgets
 [`_compute_daily_budget_stats`](backend/verbadiei/engine/scheduler.py) enforces three budget modes (all bypassable on demand via `extra=true`):
@@ -311,13 +318,14 @@ Images are never bundled into the catalog and never displayed on the front face 
 
 | Subsystem | Parameter | Default | Role | Source |
 |---|---|---:|---|---|
-| Catalog | `prevalence_z_min` | `-1.0` | Minimum Ghent probit prevalence for inclusion | [`pipeline/config.py`](pipeline/config.py) |
-| Catalog | `embedding_model` | `BAAI/bge-base-en-v1.5` | 768-dim sentence embedder for clustering, neighbors & calibration | [`pipeline/config.py`](pipeline/config.py) |
-| Catalog | `sense_merge_threshold` | `0.72` | Cosine similarity cutoff for Stage-3 sense merge | [`pipeline/config.py`](pipeline/config.py) |
-| Catalog | `max_senses_per_cluster` | `4` | Hard cap on senses per card cluster | [`pipeline/config.py`](pipeline/config.py) |
-| Catalog | `neighbor_sim_threshold` | `0.78` | Cosine threshold for near-synonym edges | [`pipeline/config.py`](pipeline/config.py) |
-| Catalog | `max_neighbors_k` | `10` | Max embedding neighbors per card | [`pipeline/config.py`](pipeline/config.py) |
-| Catalog | `ecp_false_alarm_range` | `[0.04, 0.35]` | Human false-alarm filter for ECP placement lures | [`pipeline/config.py`](pipeline/config.py) |
+| Catalog | `prevalence_z_min` | `-1.0` | Minimum Ghent probit prevalence for inclusion | [`shared_config.py`](backend/verbadiei/shared_config.py) |
+| Catalog | `embedding_model` | `BAAI/bge-base-en-v1.5` | 768-dim sentence embedder for clustering, neighbors & calibration | [`shared_config.py`](backend/verbadiei/shared_config.py) |
+| Catalog | `sense_merge_threshold` | `0.65` | Cosine similarity cutoff for prefix-free `scipy` average-linkage merge | [`shared_config.py`](backend/verbadiei/shared_config.py) |
+| Catalog | `max_senses_per_cluster` | `5` | Hard cap on senses per card cluster | [`shared_config.py`](backend/verbadiei/shared_config.py) |
+| Catalog | `neighbor_sim_threshold` | `0.78` | Cosine threshold for near-synonym edges | [`shared_config.py`](backend/verbadiei/shared_config.py) |
+| Catalog | `max_neighbors_k` | `10` | Max embedding neighbors per card | [`shared_config.py`](backend/verbadiei/shared_config.py) |
+| Catalog | `ecp_false_alarm_range` | `[0.04, 0.35]` | Human false-alarm filter for ECP placement lures | [`shared_config.py`](backend/verbadiei/shared_config.py) |
+| Scheduler | `frontier_bell_center` / `sigma` | `0.35` / `0.32` | Expected Frontier Utility bell center & width over $p_{\text{know}}$ | [`config.py`](backend/verbadiei/config.py) |
 | Images | `image_min_concreteness` | `3.0` | Minimum Brysbaert concreteness (`1..5`) for remote image fetch | [`config.py`](backend/verbadiei/config.py) |
 | IRT | Grid $[\theta_{\min}, \theta_{\max}], G$ | $[-4, 4],\; 200$ | Discrete Bayesian posterior support | [`irt.py`](backend/verbadiei/engine/irt.py#L56-L58) |
 | IRT | Prior $\mathcal{N}(\mu_0, \sigma_0^2)$ | $\mathcal{N}(0.0, 1.5^2)$ | Uninformed prior; mixture uses $0.80\,\mathcal{N}(\mu_{\text{guess}}, 0.85^2) + 0.20\,\mathcal{N}(0, 1.5^2)$ | [`irt.py`](backend/verbadiei/engine/irt.py#L345) |

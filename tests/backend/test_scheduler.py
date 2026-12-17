@@ -571,10 +571,12 @@ class TestNeighborFilterAndMultiSenseFront:
             user_db.create_import_source("src-ms", "MultiSense", "txt")
             user_db.enqueue_staged_cards("src-ms", [("c_alpha", 1.0), ("c_beta", 0.9)])
 
-            # New multi-sense card (reps == 0) -> bare word
+            # New multi-sense card (reps == 0) -> bare word with pos_hint since "alpha" has noun+verb
             nxt0 = engine.get_next_card(now=T0)
             assert nxt0.card is not None and nxt0.card.card_id == "c_alpha"
-            assert nxt0.front == CardFront(mode="word", word="alpha", sentence=None)
+            assert nxt0.front == CardFront(
+                mode="word", word="alpha", sentence=None, pos_hint="noun"
+            )
 
             # Grade Again -> reps == 1, due in 1m -> 1st sense example
             engine.grade_card("c_alpha", "again", now=T0)
@@ -1005,3 +1007,242 @@ class TestTechnicalFilteringDisplayWordAndSetup:
         finally:
             cat_db.close()
             user_db.close()
+
+
+class TestPosHintFrontierAndDispersion:
+    def test_pos_hint_set_only_for_multi_pos_lemmas_and_secondary_uses_sentence(
+        self, tmp_path: Path
+    ) -> None:
+        cat_db = _make_mini_catalog(tmp_path / "cat.sqlite")
+        user_db = UserDB(tmp_path / "user.sqlite")
+        try:
+            _seed_completed_placement(user_db)
+            engine = StudyEngine(cat_db, user_db, rng=np.random.default_rng(0))
+
+            # Stage multi-POS c_alpha_2 (verb), single-POS c_beta (noun)
+            user_db.create_import_source("src-pos", "POS", "txt")
+            user_db.enqueue_staged_cards("src-pos", [("c_alpha_2", 1.0), ("c_beta", 0.9)])
+
+            nxt_multi = engine.get_next_card(now=T0)
+            assert nxt_multi.card is not None and nxt_multi.card.card_id == "c_alpha_2"
+            assert nxt_multi.front == CardFront(
+                mode="word", word="alpha", sentence=None, pos_hint="verb"
+            )
+            engine.grade_card("c_alpha_2", "easy", now=T0)
+
+            nxt_single = engine.get_next_card(now=T0 + timedelta(seconds=5))
+            assert nxt_single.card is not None and nxt_single.card.card_id == "c_beta"
+            assert nxt_single.front == CardFront(
+                mode="word", word="beta", sentence=None, pos_hint=None
+            )
+
+            # Unlock secondary cluster c_secondary via placement_known parent c_alpha
+            for cid in ("c_alpha", "c_beta", "c_gamma", "c_delta", "c_common"):
+                user_db.append_review(
+                    cid, "good", context="placement", reviewed_at=T0 - timedelta(days=1)
+                )
+            nxt_sec = engine.get_next_card(now=T0 + timedelta(seconds=10))
+            assert nxt_sec.card is not None and nxt_sec.card.card_id == "c_secondary"
+            # Secondary cluster with example sentence renders in sentence mode immediately
+            assert nxt_sec.front == CardFront(
+                mode="sentence",
+                word="alpha",
+                sentence="An obscure alpha reading.",
+                pos_hint=None,
+            )
+        finally:
+            cat_db.close()
+            user_db.close()
+
+    def test_expected_utility_frontier_outranks_both_known_and_ultra_obscure(
+        self, tmp_path: Path
+    ) -> None:
+        db_path = tmp_path / "frontier.sqlite"
+        conn = sqlite3.connect(str(db_path))
+        init_catalog_schema(conn)
+        # All three cards share identical importance=0.60 so ranking is pure IRT utility:
+        # At theta = 0.0:
+        #   - c_known:    z=+2.5 -> p_know ~ 0.99 (already known)
+        #   - c_frontier: z=-0.4 -> p_know ~ 0.35 (right on frontier target!)
+        #   - c_obscure:  z=-3.5 -> p_know ~ 0.05 (way too obscure)
+        conn.executemany(
+            """
+            INSERT INTO cards (
+                card_id, lemma, pos, etymology_num, cluster_idx,
+                prevalence_z, zipf, importance
+            ) VALUES (?, ?, 'noun', 1, 1, ?, 3.5, 0.60)
+            """,
+            [
+                ("c_known", "knownword", 2.5),
+                ("c_frontier", "frontierword", -0.4),
+                ("c_obscure", "obscureword", -3.5),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO senses (sense_id, card_id, sense_order, gloss) VALUES (?, ?, 1, 'Gloss.')",
+            [("s1", "c_known"), ("s2", "c_frontier"), ("s3", "c_obscure")],
+        )
+        conn.commit()
+        conn.close()
+
+        cat_db = CatalogDB(db_path, read_only=True)
+        user_db = UserDB(tmp_path / "user.sqlite")
+        try:
+            _seed_completed_placement(user_db)
+            cfg = AppConfig(new_card_softmax_temperature=0.001)
+            engine = StudyEngine(cat_db, user_db, config=cfg, rng=np.random.default_rng(7))
+            nxt = engine.get_next_card(now=T0)
+            assert nxt.status == "card" and nxt.card is not None
+            assert nxt.card.card_id == "c_frontier"
+        finally:
+            cat_db.close()
+            user_db.close()
+
+    def test_placement_prefers_everyday_dispersion_on_large_catalog(
+        self, tmp_path: Path
+    ) -> None:
+        db_path = tmp_path / "dispersion.sqlite"
+        conn = sqlite3.connect(str(db_path))
+        init_catalog_schema(conn)
+        rows = []
+        senses = []
+        # 210 clean general cards with everyday dispersion (subtlex_cd >= 0.5)
+        # intentionally placed slightly off z=0.0 (at z = +/- 0.15 .. +/- 1.5)
+        for i in range(210):
+            cid = f"ev_{i}#noun#e1#c1"
+            lem = f"everyday{i}"
+            z = round(-1.5 + (3.0 * i / 209.0), 3)
+            if abs(z) < 0.08:
+                z = 0.12 if z >= 0 else -0.12
+            rows.append((cid, lem, "noun", 1, 1, z, 4.0, 0.4, 0, 0, "[]", 1.5))
+            senses.append((f"s_ev_{i}", cid, 1, f"Everyday gloss {i}."))
+
+        # Untagged obscure card right at z=0.0 (max-MI!) with subtlex_cd=None
+        rows.append(
+            ("obscure_untagged#adj#e1#c1", "lobular", "adj", 1, 1, 0.0, 1.8, 0.05, 0, 0, "[]", None)
+        )
+        senses.append(("s_lob", "obscure_untagged#adj#e1#c1", 1, "Relating to a lobule."))
+
+        # Low-dispersion card right at z=0.0 with subtlex_cd=0.1 < 0.6
+        rows.append(
+            ("low_cd#adj#e1#c1", "scabrous", "adj", 1, 1, 0.0, 1.9, 0.05, 0, 0, "[]", 0.1)
+        )
+        senses.append(("s_scab", "low_cd#adj#e1#c1", 1, "Rough or scaly."))
+
+        # Single-movie specialist cameo right at z=0.0 with subtlex_cd=0.301 < 0.6
+        rows.append(
+            ("one_movie#noun#e1#c1", "paresis", "noun", 1, 1, 0.0, 1.76, 0.036, 0, 0, "[]", 0.301)
+        )
+        senses.append(("s_par", "one_movie#noun#e1#c1", 1, "Partial paralysis."))
+
+        conn.executemany(
+            """
+            INSERT INTO cards (
+                card_id, lemma, pos, etymology_num, cluster_idx,
+                prevalence_z, zipf, importance, is_imputed, is_technical,
+                technical_domains_json, subtlex_cd
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+        conn.executemany(
+            "INSERT INTO senses (sense_id, card_id, sense_order, gloss) VALUES (?, ?, ?, ?)",
+            senses,
+        )
+        conn.commit()
+        conn.close()
+
+        cat_db = CatalogDB(db_path, read_only=True)
+        user_db = UserDB(tmp_path / "user.sqlite")
+        try:
+            user_db.update_settings(placement_pseudowords=False)
+            engine = StudyEngine(cat_db, user_db, rng=np.random.default_rng(0))
+            for step in range(5):
+                nxt = engine.get_next_card(now=T0 + timedelta(seconds=step * 5))
+                assert nxt.status == "card" and nxt.card is not None
+                assert nxt.card.card_id not in {
+                    "obscure_untagged#adj#e1#c1",
+                    "low_cd#adj#e1#c1",
+                    "one_movie#noun#e1#c1",
+                }
+                assert nxt.card.subtlex_cd is not None and nxt.card.subtlex_cd >= 0.6
+                engine.grade_card(
+                    nxt.card.card_id, "good", now=T0 + timedelta(seconds=step * 5)
+                )
+        finally:
+            cat_db.close()
+            user_db.close()
+
+    def test_available_domains_includes_register_domains_on_v3_and_legacy_catalogs(
+        self, tmp_path: Path
+    ) -> None:
+        # 1. Precomputed v3 catalog
+        v3_path = tmp_path / "v3_reg.sqlite"
+        conn = sqlite3.connect(str(v3_path))
+        init_catalog_schema(conn)
+        conn.executemany(
+            """
+            INSERT INTO cards (
+                card_id, lemma, pos, etymology_num, cluster_idx,
+                prevalence_z, zipf, importance, is_technical, technical_domains_json
+            ) VALUES (?, ?, 'noun', 1, 1, 0.2, 3.0, 0.3, 1, ?)
+            """,
+            [
+                ("arch#noun#e1#c1", "forsooth", '["archaic_obsolete"]'),
+                ("dated#noun#e1#c1", "gramophone", '["dated_historical"]'),
+                ("slang#noun#e1#c1", "bamboozle", '["slang_informal"]'),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        with CatalogDB(v3_path, read_only=True) as cat_db, UserDB(tmp_path / "u1.sqlite") as user_db:
+            engine = StudyEngine(cat_db, user_db)
+            avail = {d["id"]: d["card_count"] for d in engine.get_available_technical_domains()}
+            assert len(avail) == 15
+            assert avail["archaic_obsolete"] == 1
+            assert avail["dated_historical"] == 1
+            assert avail["slang_informal"] == 1
+
+        # 2. Legacy v1 catalog without is_technical column (uses sense tags fallback)
+        v1_path = tmp_path / "v1_reg.sqlite"
+        conn = sqlite3.connect(str(v1_path))
+        conn.executescript(
+            """
+            CREATE TABLE cards (
+                card_id TEXT PRIMARY KEY, lemma TEXT NOT NULL, pos TEXT NOT NULL,
+                etymology_num INTEGER NOT NULL DEFAULT 1, cluster_idx INTEGER NOT NULL DEFAULT 1,
+                prevalence_z REAL NOT NULL, zipf REAL NOT NULL, importance REAL NOT NULL,
+                ipa TEXT, unlock_after_card_id TEXT
+            );
+            CREATE TABLE senses (
+                sense_id TEXT PRIMARY KEY, card_id TEXT NOT NULL, sense_order INTEGER NOT NULL,
+                parent_gloss TEXT, gloss TEXT NOT NULL, example_sentence TEXT,
+                tags_json TEXT NOT NULL DEFAULT '[]'
+            );
+            CREATE TABLE card_topics (card_id TEXT NOT NULL, topic TEXT NOT NULL, PRIMARY KEY (card_id, topic));
+            """
+        )
+        conn.executemany(
+            "INSERT INTO cards VALUES (?, ?, 'noun', 1, 1, 0.2, 3.0, 0.3, NULL, NULL)",
+            [
+                ("arch#noun#e1#c1", "forsooth"),
+                ("slang#noun#e1#c1", "bamboozle"),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO senses VALUES (?, ?, 1, NULL, 'Gloss.', NULL, ?)",
+            [
+                ("s1", "arch#noun#e1#c1", '["archaic"]'),
+                ("s2", "slang#noun#e1#c1", '["slang"]'),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        with CatalogDB(v1_path, read_only=True) as cat_db, UserDB(tmp_path / "u2.sqlite") as user_db:
+            engine = StudyEngine(cat_db, user_db)
+            avail = {d["id"]: d["card_count"] for d in engine.get_available_technical_domains()}
+            assert len(avail) == 15
+            assert avail["archaic_obsolete"] == 1
+            assert avail["slang_informal"] == 1

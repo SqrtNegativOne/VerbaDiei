@@ -273,7 +273,7 @@ def test_settings_patch_grading_modes_and_validation(tmp_path: Path) -> None:
         assert initial_data["placement_pseudowords"] is True
         assert initial_data["allowed_technical_domains"] == []
         assert initial_data["post_placement_setup_done"] is False
-        assert len(initial_data["available_technical_domains"]) == 12
+        assert len(initial_data["available_technical_domains"]) == 15
         assert initial_data["level_profile"] is not None
         assert initial_data["level_profile"]["placement_complete"] is False
 

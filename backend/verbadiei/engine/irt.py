@@ -477,11 +477,23 @@ def expected_p_know_batch(
 
     out = np.empty(n, dtype=np.float64)
     inv_tau = 1.0 / config.tau
-    for start in range(0, n, chunk_size):
-        end = min(start + chunk_size, n)
-        d_chunk = -z_arr[start:end]
-        logits = (active_grid[np.newaxis, :] - d_chunk[:, np.newaxis]) * inv_tau
-        out[start:end] = _sigmoid(logits) @ active_post
+    max_grid_arg = float(np.max(np.abs(active_grid))) * inv_tau
+    max_z_arg = float(np.max(np.abs(z_arr))) * inv_tau
+    use_factored = (max_grid_arg + max_z_arg) <= 300.0
+    if use_factored:
+        exp_neg_grid = np.exp(-active_grid * inv_tau)
+        for start in range(0, n, chunk_size):
+            end = min(start + chunk_size, n)
+            exp_neg_z = np.exp(-z_arr[start:end] * inv_tau)
+            out[start:end] = (
+                1.0 / (1.0 + exp_neg_z[:, np.newaxis] * exp_neg_grid[np.newaxis, :])
+            ) @ active_post
+    else:
+        for start in range(0, n, chunk_size):
+            end = min(start + chunk_size, n)
+            d_chunk = -z_arr[start:end]
+            logits = (active_grid[np.newaxis, :] - d_chunk[:, np.newaxis]) * inv_tau
+            out[start:end] = _sigmoid(logits) @ active_post
     return out
 
 

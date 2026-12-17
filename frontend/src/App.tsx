@@ -11,8 +11,10 @@ import {
 } from "./api/client";
 import { DoneScreen } from "./components/DoneScreen";
 import { Flashcard } from "./components/Flashcard";
+import { HelpModal } from "./components/HelpModal";
 import {
   BookImportIcon,
+  HelpIcon,
   RedoIcon,
   SettingsIcon,
   UndoIcon,
@@ -26,12 +28,14 @@ import { ProfileSelector } from "./components/ProfileSelector";
 import { PseudowordCard } from "./components/PseudowordCard";
 import { SettingsDrawer } from "./components/SettingsDrawer";
 import { StageBackgroundCollage } from "./components/StageBackgroundCollage";
+import { WelcomeCard } from "./components/WelcomeCard";
 import type {
   NextCardResponse,
   ProfileOut,
   Rating,
   SettingsOut,
 } from "./types/api";
+import { preloadCardImages } from "./utils/imagePreblur";
 
 type ActiveDrawer = "none" | "settings" | "import";
 
@@ -57,9 +61,11 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [extraSession, setExtraSession] = useState(false);
   const [drawer, setDrawer] = useState<ActiveDrawer>("none");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [cardInstanceKey, setCardInstanceKey] = useState(0);
   const [gradeResetSignal, setGradeResetSignal] = useState(0);
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
   const [pendingPriorGuess, setPendingPriorGuess] = useState<
     number | null | undefined
   >(undefined);
@@ -100,7 +106,13 @@ export default function App() {
     const initialUrls = data.image_urls ?? [];
     setCardImages(initialUrls);
 
-    if (initialUrls.length === 0 && data.images_endpoint) {
+    if (initialUrls.length > 0) {
+      // Pre-decode & pre-blur off-DOM while the front face is showing (strictly invisible until flip)
+      preloadCardImages(initialUrls);
+      return;
+    }
+
+    if (data.images_endpoint) {
       const controller = new AbortController();
       imageAbortRef.current = controller;
       const endpoint = data.images_endpoint;
@@ -118,7 +130,9 @@ export default function App() {
               return;
             }
             if (res.card_id === cardId && res.images.length > 0) {
-              setCardImages(res.images.map((img) => img.url));
+              const urls = res.images.map((img) => img.url);
+              preloadCardImages(urls);
+              setCardImages(urls);
             }
           })
           .catch(() => {
@@ -167,7 +181,12 @@ export default function App() {
       setActiveProfile(profile);
       setShowingProfilePicker(false);
       setDrawer("none");
+      setHelpOpen(false);
       setExtraSession(false);
+      // Show Welcome only for brand-new profiles with no reviews / placement yet
+      const isBrandNew =
+        profile.review_count === 0 && !profile.placement_complete;
+      setWelcomeDismissed(!isBrandNew);
       setPendingPriorGuess(undefined);
       setLastPriorGuess(undefined);
       setNextCard(null);
@@ -231,6 +250,7 @@ export default function App() {
 
   const handleOpenProfileSwitcher = useCallback(async () => {
     setDrawer("none");
+    setHelpOpen(false);
     setIsFlipped(false);
     setCardImages([]);
     try {
@@ -265,7 +285,12 @@ export default function App() {
 
   const handleGradeCard = useCallback(
     async (rating: Rating) => {
-      if (!nextCard || nextCard.status !== "card" || !nextCard.card || submitting) {
+      if (
+        !nextCard ||
+        nextCard.status !== "card" ||
+        !nextCard.card ||
+        submitting
+      ) {
         return;
       }
       const durationMs = Math.max(
@@ -381,14 +406,18 @@ export default function App() {
     [extraSession, loadNextCard]
   );
 
-  const handleResetSession = useCallback(() => {
-    setExtraSession(false);
-    setPendingPriorGuess(undefined);
-    setLastPriorGuess(undefined);
-    currentCardIdRef.current = null;
-    void refreshProfilesList();
-    void loadNextCard(false);
-  }, [loadNextCard, refreshProfilesList]);
+  const handleResetSession = useCallback(
+    (skipWelcome: boolean) => {
+      setExtraSession(false);
+      setWelcomeDismissed(skipWelcome);
+      setPendingPriorGuess(undefined);
+      setLastPriorGuess(undefined);
+      currentCardIdRef.current = null;
+      void refreshProfilesList();
+      void loadNextCard(false);
+    },
+    [loadNextCard, refreshProfilesList]
+  );
 
   const handleQueueChanged = useCallback(() => {
     void loadNextCard(extraSession, { keepFlipIfSame: true });
@@ -400,8 +429,10 @@ export default function App() {
       setSubmitting(true);
       try {
         await submitPlacementPrior(thetaGuess);
-        setPendingPriorGuess(undefined);
+        // Wait for the first calibration card to arrive BEFORE clearing pendingPriorGuess
+        // so PlacementTutorial stays on "Starting…" and never flashes OnboardingSlider
         await loadNextCard(false);
+        setPendingPriorGuess(undefined);
       } catch (err) {
         notify(
           err instanceof Error ? err.message : "Could not start calibration",
@@ -425,9 +456,10 @@ export default function App() {
             }
           : prev
       );
+      notify("Daily study started");
       void loadNextCard(false);
     },
-    [loadNextCard]
+    [loadNextCard, notify]
   );
 
   const showPriorOnboarding = Boolean(
@@ -435,6 +467,8 @@ export default function App() {
       nextCard?.context === "placement" &&
       nextCard.placement_progress?.needs_prior_setup
   );
+  const showWelcome =
+    showPriorOnboarding && !welcomeDismissed && pendingPriorGuess === undefined;
   const showPlacementTutorial =
     showPriorOnboarding && pendingPriorGuess !== undefined;
   const showPostPlacementSetup = Boolean(
@@ -445,17 +479,24 @@ export default function App() {
   const inOnboardingFlow =
     showingProfilePicker || showPriorOnboarding || showPostPlacementSetup;
 
-  // Global keyboard shortcuts (Space/Enter flip, Z undo, Y redo, I import, , settings, Esc close drawer)
+  // Global keyboard shortcuts (Space/Enter flip, Z undo, Y redo, I import, , settings, ? help, Esc close)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const canUndoNow = Boolean(nextCard?.can_undo) && !inOnboardingFlow;
       const canRedoNow = Boolean(nextCard?.can_redo) && !inOnboardingFlow;
 
-      if (e.key === "Escape" && drawer !== "none") {
-        e.preventDefault();
-        setDrawer("none");
-        return;
+      if (e.key === "Escape") {
+        if (helpOpen) {
+          e.preventDefault();
+          setHelpOpen(false);
+          return;
+        }
+        if (drawer !== "none") {
+          e.preventDefault();
+          setDrawer("none");
+          return;
+        }
       }
 
       const target = e.target as HTMLElement | null;
@@ -468,19 +509,32 @@ export default function App() {
       );
       if (inEditable) return;
 
-      // Do not fire global shortcuts while selecting profile or in setup flows
-      if (showingProfilePicker || showPlacementTutorial || showPostPlacementSetup) {
+      if (showingProfilePicker) return;
+
+      if (e.key === "?") {
+        e.preventDefault();
+        setDrawer("none");
+        setHelpOpen((prev) => !prev);
+        return;
+      }
+
+      if (helpOpen) return;
+
+      // Do not fire drawer/study shortcuts while in guided setup screens
+      if (showWelcome || showPlacementTutorial || showPostPlacementSetup) {
         return;
       }
 
       if (e.key === ",") {
         e.preventDefault();
+        setHelpOpen(false);
         setDrawer((prev) => (prev === "settings" ? "none" : "settings"));
         return;
       }
 
       if (e.key === "i" || e.key === "I") {
         e.preventDefault();
+        setHelpOpen(false);
         setDrawer((prev) => (prev === "import" ? "none" : "import"));
         return;
       }
@@ -518,11 +572,13 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     drawer,
+    helpOpen,
     isFlipped,
     loading,
     submitting,
     inOnboardingFlow,
     showingProfilePicker,
+    showWelcome,
     showPlacementTutorial,
     showPostPlacementSetup,
     nextCard?.status,
@@ -532,7 +588,7 @@ export default function App() {
     handleRedo,
   ]);
 
-  const cardInteractionDisabled = submitting || drawer !== "none";
+  const cardInteractionDisabled = submitting || drawer !== "none" || helpOpen;
   const showStageCollage = Boolean(
     !showingProfilePicker &&
       !inOnboardingFlow &&
@@ -542,19 +598,112 @@ export default function App() {
       cardImages.length > 0
   );
 
+  // Top-center session phase & progress HUD (distinct Calibration vs. Study)
+  const sessionHud = (() => {
+    if (
+      !nextCard ||
+      nextCard.status === "done_for_today" ||
+      inOnboardingFlow
+    ) {
+      return null;
+    }
+
+    if (nextCard.context === "placement" && nextCard.placement_progress) {
+      const pp = nextCard.placement_progress;
+      const pct = Math.round(
+        Math.max(0, Math.min(1, pp.progress_fraction)) * 100
+      );
+      return (
+        <div
+          className="session-hud is-calibration"
+          aria-live="polite"
+          title={`Calibration: ${pp.items_seen} answered, ~${pp.estimated_remaining} remaining (${pct}%)`}
+        >
+          <div className="session-hud-row">
+            <span className="session-phase-dot is-calibration" aria-hidden="true" />
+            <span className="session-hud-phase">Calibrating</span>
+            <span className="session-hud-dot" aria-hidden="true">
+              ·
+            </span>
+            <span className="session-hud-value">
+              ~{pp.estimated_remaining} left
+            </span>
+          </div>
+          <div className="session-hud-bar" aria-hidden="true">
+            <div
+              className="session-hud-fill"
+              style={{ width: `${Math.max(4, pct)}%` }}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (nextCard.context === "study" && nextCard.study_progress) {
+      const sp = nextCard.study_progress;
+      let phaseLabel = "Study";
+      let metricLabel = "";
+      let detail = "";
+      if (sp.extra_session) {
+        phaseLabel = "Extra";
+        metricLabel =
+          sp.due_remaining > 0
+            ? `${sp.due_remaining} due`
+            : `${sp.done_today} done`;
+        detail = `Extra study · ${sp.done_today} done today`;
+      } else if (sp.budget_mode === "minutes_per_day") {
+        const mins = Math.max(1, Math.ceil(sp.minutes_remaining ?? 0));
+        metricLabel = `~${mins}m left`;
+        detail = `~${sp.cards_remaining ?? 0} cards left · ${sp.done_today} done today`;
+      } else if (sp.budget_mode === "total_per_day") {
+        metricLabel = `${sp.cards_remaining ?? 0} left · ${sp.done_today}/${sp.budget_target}`;
+        detail = `${sp.due_remaining} due · ${sp.new_remaining ?? 0} new`;
+      } else {
+        const due = sp.due_remaining;
+        const nw = sp.new_remaining ?? 0;
+        if (due > 0 && nw > 0) {
+          metricLabel = `${due} due · ${nw} new`;
+        } else if (due > 0) {
+          metricLabel = `${due} due`;
+        } else {
+          metricLabel = `${nw} new`;
+        }
+        detail = `${sp.done_today} done today (${sp.new_done_today}/${sp.budget_target} new)`;
+      }
+      return (
+        <div
+          className="session-hud is-study"
+          aria-live="polite"
+          title={detail}
+        >
+          <div className="session-hud-row">
+            <span className="session-phase-dot is-study" aria-hidden="true" />
+            <span className="session-hud-phase">{phaseLabel}</span>
+            <span className="session-hud-dot" aria-hidden="true">
+              ·
+            </span>
+            <span className="session-hud-value">{metricLabel}</span>
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  })();
+
   return (
     <main className="app-stage">
-      {/* Flip-only blurred, overlapping stage background collage behind the flashcard */}
+      {/* Flip-only pre-blurred ambient stage collage behind the flashcard */}
       <StageBackgroundCollage
         cardKey={`${nextCard?.card?.card_id ?? "none"}:${cardInstanceKey}`}
         imageUrls={showStageCollage ? cardImages : []}
         visible={showStageCollage}
       />
 
-      {/* Subtle floating corner controls */}
+      {/* Top 3-column chrome bar: left actions, center phase HUD, right drawers & help */}
       {!showingProfilePicker && profilesReady && (
         <nav className="corner-bar" aria-label="Controls">
-          <div className="corner-group">
+          <div className="corner-group corner-left">
             {profiles.length > 1 && activeProfile && (
               <button
                 type="button"
@@ -593,15 +742,18 @@ export default function App() {
             )}
           </div>
 
-          <div className="corner-group">
+          <div className="corner-center">{sessionHud}</div>
+
+          <div className="corner-group corner-right">
             <button
               type="button"
               className="icon-btn tooltip-right"
               aria-label="Import book, PDF, or domain"
               data-tooltip="Import (I)"
-              onClick={() =>
-                setDrawer((prev) => (prev === "import" ? "none" : "import"))
-              }
+              onClick={() => {
+                setHelpOpen(false);
+                setDrawer((prev) => (prev === "import" ? "none" : "import"));
+              }}
             >
               <BookImportIcon />
             </button>
@@ -610,11 +762,26 @@ export default function App() {
               className="icon-btn tooltip-right"
               aria-label="Settings"
               data-tooltip="Settings (,)"
-              onClick={() =>
-                setDrawer((prev) => (prev === "settings" ? "none" : "settings"))
-              }
+              onClick={() => {
+                setHelpOpen(false);
+                setDrawer((prev) =>
+                  prev === "settings" ? "none" : "settings"
+                );
+              }}
             >
               <SettingsIcon />
+            </button>
+            <button
+              type="button"
+              className="icon-btn tooltip-right"
+              aria-label="Help and shortcuts"
+              data-tooltip="Help (?)"
+              onClick={() => {
+                setDrawer("none");
+                setHelpOpen((prev) => !prev);
+              }}
+            >
+              <HelpIcon />
             </button>
           </div>
         </nav>
@@ -661,9 +828,14 @@ export default function App() {
       ) : showPlacementTutorial ? (
         <PlacementTutorial
           submitting={submitting}
-          disabled={drawer !== "none"}
+          disabled={drawer !== "none" || helpOpen}
           onBegin={() => void handleSetPlacementPrior(pendingPriorGuess)}
           onBack={() => setPendingPriorGuess(undefined)}
+        />
+      ) : showWelcome ? (
+        <WelcomeCard
+          disabled={drawer !== "none" || helpOpen}
+          onStart={() => setWelcomeDismissed(true)}
         />
       ) : showPriorOnboarding ? (
         <OnboardingSlider
@@ -678,6 +850,7 @@ export default function App() {
         nextCard.lure_id &&
         nextCard.word ? (
         <PseudowordCard
+          key={`pseudo:${nextCard.lure_id}:${cardInstanceKey}`}
           instanceKey={cardInstanceKey}
           resetSignal={gradeResetSignal}
           lureId={nextCard.lure_id}
@@ -689,6 +862,7 @@ export default function App() {
         />
       ) : nextCard?.status === "card" && nextCard.card && nextCard.front ? (
         <Flashcard
+          key={`card:${nextCard.card.card_id}:${cardInstanceKey}`}
           instanceKey={cardInstanceKey}
           resetSignal={gradeResetSignal}
           card={nextCard.card}
@@ -707,16 +881,16 @@ export default function App() {
         </div>
       )}
 
-      {/* Drawers */}
+      {/* Drawers & Modals */}
       <SettingsDrawer
         open={drawer === "settings"}
         profiles={profiles}
         activeProfile={activeProfile}
         onClose={() => setDrawer("none")}
         onSettingsChanged={handleSettingsChanged}
-        onPlacementReset={handleResetSession}
-        onBackupRestored={handleResetSession}
-        onDataCleared={handleResetSession}
+        onPlacementReset={() => handleResetSession(true)}
+        onBackupRestored={() => handleResetSession(true)}
+        onDataCleared={() => handleResetSession(false)}
         onSelectProfile={(prof) => void activateProfile(prof)}
         onOpenProfileSwitcher={() => void handleOpenProfileSwitcher()}
         onProfilesChanged={handleProfilesChanged}
@@ -730,79 +904,7 @@ export default function App() {
         onNotify={notify}
       />
 
-      {/* Quiet Progress Indicator (bottom-right) */}
-      {nextCard &&
-        nextCard.status !== "done_for_today" &&
-        !inOnboardingFlow &&
-        (() => {
-          if (nextCard.context === "placement" && nextCard.placement_progress) {
-            const pp = nextCard.placement_progress;
-            const pct = Math.round(
-              Math.max(0, Math.min(1, pp.progress_fraction)) * 100
-            );
-            return (
-              <div
-                className="session-hud"
-                aria-live="polite"
-                title={`Calibration: ${pp.items_seen} answered, ~${pp.estimated_remaining} remaining (${pct}%)`}
-              >
-                <div className="session-hud-row">
-                  <span className="session-hud-label">Calibrating</span>
-                  <span className="session-hud-dot" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="session-hud-value">
-                    ~{pp.estimated_remaining} left
-                  </span>
-                </div>
-                <div className="session-hud-bar" aria-hidden="true">
-                  <div
-                    className="session-hud-fill"
-                    style={{ width: `${Math.max(4, pct)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          }
-          if (nextCard.context === "study" && nextCard.study_progress) {
-            const sp = nextCard.study_progress;
-            let label = "";
-            let detail = "";
-            if (sp.extra_session) {
-              label =
-                sp.due_remaining > 0
-                  ? `Extra · ${sp.due_remaining} due`
-                  : `Extra · ${sp.done_today} done`;
-              detail = `Extra study · ${sp.done_today} done today`;
-            } else if (sp.budget_mode === "minutes_per_day") {
-              const mins = Math.max(1, Math.ceil(sp.minutes_remaining ?? 0));
-              label = `~${mins}m left`;
-              detail = `~${sp.cards_remaining ?? 0} cards left · ${sp.done_today} done today`;
-            } else if (sp.budget_mode === "total_per_day") {
-              label = `${sp.cards_remaining ?? 0} left · ${sp.done_today}/${sp.budget_target}`;
-              detail = `${sp.due_remaining} due · ${sp.new_remaining ?? 0} new`;
-            } else {
-              const due = sp.due_remaining;
-              const nw = sp.new_remaining ?? 0;
-              if (due > 0 && nw > 0) {
-                label = `${due} due · ${nw} new`;
-              } else if (due > 0) {
-                label = `${due} due left`;
-              } else {
-                label = `${nw} new left`;
-              }
-              detail = `${sp.done_today} done today (${sp.new_done_today}/${sp.budget_target} new)`;
-            }
-            return (
-              <div className="session-hud" aria-live="polite" title={detail}>
-                <div className="session-hud-row">
-                  <span className="session-hud-value">{label}</span>
-                </div>
-              </div>
-            );
-          }
-          return null;
-        })()}
+      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {/* Quiet Toast */}
       {toast && (

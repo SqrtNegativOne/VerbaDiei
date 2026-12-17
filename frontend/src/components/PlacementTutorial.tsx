@@ -46,8 +46,7 @@ export function PlacementTutorial({
       className="tutorial-card card-enter"
       aria-label="Calibration instructions"
     >
-      <p className="onboarding-eyebrow">Quick Calibration</p>
-      <h1 className="onboarding-title">Three things to know</h1>
+      <h1 className="onboarding-title">How calibration works</h1>
 
       <ol className="tutorial-list">
         <li className="tutorial-step">
@@ -55,8 +54,10 @@ export function PlacementTutorial({
             1
           </span>
           <p className="tutorial-step-text">
-            <strong>Flip first</strong> — Tap the card or press{" "}
-            <kbd className="kbd-chip">Space</kbd> to reveal the meaning.
+            <strong>
+              Tap or press <kbd className="kbd-chip">Space</kbd>
+            </strong>{" "}
+            to flip each word.
           </p>
         </li>
         <li className="tutorial-step">
@@ -64,8 +65,8 @@ export function PlacementTutorial({
             2
           </span>
           <p className="tutorial-step-text">
-            <strong>Grade honestly</strong> — Swipe or tap whether you truly
-            knew it; no penalty for misses.
+            <strong>Be honest</strong> — pick <strong>Knew it</strong> or{" "}
+            <strong>No idea</strong> (guessing skews your level).
           </p>
         </li>
         <li className="tutorial-step">
@@ -73,8 +74,8 @@ export function PlacementTutorial({
             3
           </span>
           <p className="tutorial-step-text">
-            <strong>Watch for decoys</strong> — A few made-up words are mixed in
-            to keep your estimate sharp.
+            <strong>Watch for fake words</strong> — a few made-up words are
+            mixed in to check guessing.
           </p>
         </li>
       </ol>

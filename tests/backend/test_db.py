@@ -26,7 +26,7 @@ class TestConfig:
         cfg = AppConfig()
         assert cfg.prevalence_z_min == -1.0
         assert cfg.sense_merge_threshold == 0.65
-        assert cfg.max_senses_per_cluster == 4
+        assert cfg.max_senses_per_cluster == 5
         assert cfg.unlock_stability_days == 21.0
         assert cfg.default_desired_retention == 0.90
         assert cfg.default_grading_mode == "2btn"

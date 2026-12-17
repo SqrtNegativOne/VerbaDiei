@@ -59,7 +59,6 @@ export function ProfileSelector({
 
   return (
     <section className="profile-picker-card" aria-label="Select user profile">
-      <p className="onboarding-eyebrow">Verba·Diei</p>
       <h1 className="onboarding-title">Who&rsquo;s studying?</h1>
       <p className="onboarding-sub">
         Pick your profile to load your calibration, spaced-repetition queue, and

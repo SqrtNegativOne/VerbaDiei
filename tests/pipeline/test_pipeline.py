@@ -942,9 +942,10 @@ def test_calibration_cv_metrics_and_clipping() -> None:
     assert cal.cv_metrics.rmse >= cal.cv_metrics.mae
     assert cal.cv_metrics.tail_mae >= 0.0
 
-    # Predictions clipped strictly to [-1.5, +0.8] and ordered rare <= common
+    # Predictions clipped strictly to [-1.5, +2.3] (no artificial 0.8 ceiling cliff!)
     for val in cal.imputed_prevalence.values():
-        assert -1.5 <= val <= 0.8
+        assert -1.5 <= val <= 2.3
+    assert cal.imputed_prevalence["extracommon"] > 0.8
     assert cal.imputed_prevalence["extrarare"] < cal.imputed_prevalence["extracommon"]
 
     # Admission helper rules (min_gpt_fam=2.0 with zipf>=1.0, or zipf>=1.8 fallback when absent)
@@ -965,7 +966,7 @@ def test_build_catalog_v2_end_to_end_all_columns_and_cli(tmp_path: Path) -> None
     # Verify updated PipelineConfig and CLI parser defaults
     default_cfg = PipelineConfig()
     assert default_cfg.embedding_model == "BAAI/bge-base-en-v1.5"
-    assert default_cfg.sense_merge_threshold == pytest.approx(0.72)
+    assert default_cfg.sense_merge_threshold == pytest.approx(0.65)
     assert default_cfg.neighbor_sim_threshold == pytest.approx(0.78)
 
     parser = _build_arg_parser()
@@ -983,7 +984,7 @@ def test_build_catalog_v2_end_to_end_all_columns_and_cli(tmp_path: Path) -> None
             "--verbose",
         ]
     )
-    assert parsed.sense_merge_threshold == pytest.approx(0.72)
+    assert parsed.sense_merge_threshold == pytest.approx(0.65)
     assert parsed.neighbor_sim_threshold == pytest.approx(0.78)
     assert parsed.use_oewn is False
     assert parsed.enable_imputation is False
@@ -1156,12 +1157,20 @@ def test_build_catalog_v2_end_to_end_all_columns_and_cli(tmp_path: Path) -> None
         assert color.alt_spellings == ("colour",)
         assert "color" in db.lookup_lemma("colour")
 
-        # Clean Kaikki-only word admitted with is_imputed=True and clipped prevalence_z
+        # Clean Kaikki-only word admitted with is_imputed=True and calibrated prevalence_z
         cyber = db.get_card("cybersecurity#noun#e1#c1")
         assert cyber is not None
         assert cyber.is_imputed is True
-        assert -1.5 <= cyber.prevalence_z <= 0.8
+        assert -1.5 <= cyber.prevalence_z <= 2.3
         assert "computing_engineering" in cyber.technical_domains
+
+        # catalog_meta stamped with schema_version, providers, config, and counts
+        meta = db.get_all_meta()
+        assert meta["schema_version"] == "3"
+        assert meta["providers"] == "kaikki"
+        assert "built_at" in meta
+        assert json.loads(meta["counts_json"])["cards"] == counts["cards"]
+        assert json.loads(meta["pipeline_config_json"])["sense_merge_threshold"] == pytest.approx(0.65)
 
         # Obsolete Kaikki-only and below-z_min Ghent words NOT imputed
         assert db.get_cards_by_lemma("obsoleter") == []

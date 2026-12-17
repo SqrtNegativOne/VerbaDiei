@@ -1,5 +1,6 @@
 import { Fragment, useMemo, type MouseEvent, type PointerEvent } from "react";
 import type { LookupWordOut } from "../types/api";
+import { isInteractiveGlossToken } from "../utils/wordLookup";
 
 const TOKEN_RE = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
 
@@ -29,14 +30,16 @@ interface TextSegment {
   text: string;
   lookupKey: string | null;
   entry: LookupWordOut | null;
+  notable: boolean;
 }
 
 function segmentText(
   text: string,
-  lookupMap: Record<string, LookupWordOut>
+  lookupMap: Record<string, LookupWordOut>,
+  excludeLemma?: string | null
 ): TextSegment[] {
-  if (!text || Object.keys(lookupMap).length === 0) {
-    return [{ text, lookupKey: null, entry: null }];
+  if (!text) {
+    return [{ text, lookupKey: null, entry: null, notable: false }];
   }
 
   const segments: TextSegment[] = [];
@@ -51,6 +54,7 @@ function segmentText(
         text: text.slice(lastIndex, start),
         lookupKey: null,
         entry: null,
+        notable: false,
       });
     }
 
@@ -61,13 +65,19 @@ function segmentText(
         text: raw,
         lookupKey: fullKey,
         entry: directEntry,
+        notable: true,
       });
     } else if (raw.includes("-")) {
       const parts = raw.split(/(-)/);
       for (const part of parts) {
         if (!part) continue;
         if (part === "-") {
-          segments.push({ text: part, lookupKey: null, entry: null });
+          segments.push({
+            text: part,
+            lookupKey: null,
+            entry: null,
+            notable: false,
+          });
           continue;
         }
         const partKey = normalizeToken(part);
@@ -77,13 +87,38 @@ function segmentText(
             text: part,
             lookupKey: partKey,
             entry: partEntry,
+            notable: true,
+          });
+        } else if (isInteractiveGlossToken(partKey, excludeLemma)) {
+          segments.push({
+            text: part,
+            lookupKey: partKey,
+            entry: null,
+            notable: false,
           });
         } else {
-          segments.push({ text: part, lookupKey: null, entry: null });
+          segments.push({
+            text: part,
+            lookupKey: null,
+            entry: null,
+            notable: false,
+          });
         }
       }
+    } else if (isInteractiveGlossToken(fullKey, excludeLemma)) {
+      segments.push({
+        text: raw,
+        lookupKey: fullKey,
+        entry: null,
+        notable: false,
+      });
     } else {
-      segments.push({ text: raw, lookupKey: null, entry: null });
+      segments.push({
+        text: raw,
+        lookupKey: null,
+        entry: null,
+        notable: false,
+      });
     }
 
     lastIndex = start + raw.length;
@@ -94,6 +129,7 @@ function segmentText(
       text: text.slice(lastIndex),
       lookupKey: null,
       entry: null,
+      notable: false,
     });
   }
 
@@ -103,16 +139,17 @@ function segmentText(
 export interface GlossTextProps {
   text: string;
   lookupMap: Record<string, LookupWordOut>;
+  excludeLemma?: string | null;
   activeKey?: string | null;
   onWordEnter: (
     surfaceKey: string,
-    entry: LookupWordOut,
+    entry: LookupWordOut | null,
     targetEl: HTMLElement
   ) => void;
   onWordLeave: (surfaceKey: string) => void;
   onWordClick?: (
     surfaceKey: string,
-    entry: LookupWordOut,
+    entry: LookupWordOut | null,
     targetEl: HTMLElement
   ) => void;
 }
@@ -120,20 +157,21 @@ export interface GlossTextProps {
 export function GlossText({
   text,
   lookupMap,
+  excludeLemma,
   activeKey,
   onWordEnter,
   onWordLeave,
   onWordClick,
 }: GlossTextProps) {
   const segments = useMemo(
-    () => segmentText(text, lookupMap),
-    [text, lookupMap]
+    () => segmentText(text, lookupMap, excludeLemma),
+    [text, lookupMap, excludeLemma]
   );
 
   return (
     <>
       {segments.map((seg, idx) => {
-        if (!seg.lookupKey || !seg.entry) {
+        if (!seg.lookupKey) {
           return <Fragment key={idx}>{seg.text}</Fragment>;
         }
 
@@ -160,7 +198,7 @@ export function GlossText({
         return (
           <span
             key={idx}
-            className={`gloss-word${isActive ? " is-active" : ""}`}
+            className={`gloss-word ${seg.notable ? "is-notable" : "is-any"}${isActive ? " is-active" : ""}`}
             data-lookup-word={key}
             onPointerEnter={handlePointerEnter}
             onPointerLeave={handlePointerLeave}
